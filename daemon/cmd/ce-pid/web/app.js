@@ -563,7 +563,10 @@ async function loadSettings() {
   f.favorites.value = n.favorites || ""; localStorage.qrvFavs = n.favorites || ""; f.tg_own.value = String(!!n.own); f.browser_alert.value = localStorage.qrvAlert || "off";
   f.follow_rf.value = String(!!pl.follow_rf); f.idle_min.value = pl.idle_min || ""; f.metrics.value = String(!!s.metrics);
   f.schedule.value = (pl.schedule || []).map(i => `${i.days ? i.days + " " : ""}${i.from}-${i.to} ${i.tg}`).join("\n");
-  loadPlan();
+  const an = s.announce || {}, xm = s.cross_mode || {};
+  f.ann_on.value = String(!!an.enabled); f.ann_lang.value = an.lang || "pt_PT"; f.ann_min.value = an.min_sec || ""; f.ann_fav.value = String(!!an.fav_only);
+  f.xm_on.value = String(!!xm.enabled); f.xm_tg.value = xm.tg || ""; f.xm_suffix.value = xm.suffix || "";
+  loadPlan(); loadXM();
   buildModeCards();
   openMode = "";
 }
@@ -594,6 +597,9 @@ $("#f-set").onsubmit = async e => {
   }
   s.tg_plan = {schedule: sched, follow_rf: f.follow_rf.value === "true", idle_min: +f.idle_min.value || 0};
   s.metrics = f.metrics.value === "true";
+  s.announce = {enabled: f.ann_on.value === "true", lang: f.ann_lang.value, min_sec: +f.ann_min.value || 0, fav_only: f.ann_fav.value === "true"};
+  s.cross_mode = {enabled: f.xm_on.value === "true", tg: +f.xm_tg.value || 0, suffix: +f.xm_suffix.value || 0};
+  if (s.cross_mode.enabled && !s.cross_mode.tg) return toast(t("xm_need_tg"), true);
   if ((sched.length || s.tg_plan.follow_rf || s.tg_plan.idle_min) && !settings.bm_api_key && !f.bm_api_key.value.trim()) toast(t("bm_nokey"), true);
   s.dmr = f["en_DMR"].checked; s.color_code = +f.color_code.value || 1;
   s.bm_api_key = f.bm_api_key.value.trim() || (settings.bm_api_key ? "********" : "");
@@ -821,4 +827,12 @@ function alertCalls(active) {
     if ("Notification" in window && Notification.permission === "granted" && document.hidden)
       new Notification(`${isFav(c.callsign) ? "⭐ " : ""}${c.callsign} ${c.name || ""}`, {body: `${dst} · ${where}`, tag: key, silent: true});
   }
+}
+
+async function loadXM() {
+  try {
+    const x = await api("/api/crossmode"), el = $("#xm-st");
+    el.textContent = !x.enabled ? "" : [`BrandMeister ${x.device}: ${x.bm}${x.bm_error ? " (" + x.bm_error + ")" : ""}`,
+      `YSFGateway: ${x.ysf_linked ? t("xm_linked") : t("xm_waiting")}`, `C4FM→DMR ${x.c4fm_to_dmr} · DMR→C4FM ${x.dmr_to_c4fm}`, x.last || ""].join("\n");
+  } catch (e) {}
 }

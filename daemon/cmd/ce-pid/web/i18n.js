@@ -223,3 +223,16 @@ Object.assign(I18N.es, {alerts:"Avisos", tg_when:"Cuándo", tg_end:"Al final de 
   schedule:"Agenda: uno por línea, \"días inicio-fin TG\"", metrics:"Prometheus /metrics", sched_now:"Agenda ahora",
   plan_hint:"Necesita la clave API de BrandMeister (tarjeta DMR). Un TG a la vez: el TG en que transmites queda como único estático y los dinámicos se sueltan. Días: 0 = domingo … 6 = sábado; sin días vale todos.",
   bad_sched:"Línea de agenda no entendida:"});
+
+Object.assign(I18N.en, {voice_ann:"Voice on the radio", ann_on:"Say the callsign after each call", ann_lang:"Voice", ann_min:"Only after calls of at least (s)", ann_fav:"Only favorites",
+  ann_hint:"DMR only. When a station from the network finishes, the hotspot spells its callsign to your radio on the same slot. Nothing goes to the network.",
+  xm_on:"Bridge", xm_tg:"BrandMeister talkgroup", xm_suffix:"Device suffix", xm_need_tg:"Cross-mode needs a talkgroup.", xm_linked:"room 00002 linked", xm_waiting:"waiting for room 00002",
+  xm_hint:"A Yaesu radio in DN mode on room 00002 (YSF2DMR) talks on this BrandMeister talkgroup, and the talkgroup is heard on the Yaesu. No vocoder: both use AMBE+2. The bridge logs in to BrandMeister as another hotspot of yours, with the same hotspot password."});
+Object.assign(I18N.pt, {voice_ann:"Voz no rádio", ann_on:"Falar o indicativo após cada câmbio", ann_lang:"Voz", ann_min:"Só após câmbios de pelo menos (s)", ann_fav:"Só favoritos",
+  ann_hint:"Só DMR. Quando uma estação da rede termina, o hotspot soletra o indicativo dela no seu rádio, no mesmo slot. Nada vai para a rede.",
+  xm_on:"Ponte", xm_tg:"TG do BrandMeister", xm_suffix:"Sufixo do aparelho", xm_need_tg:"O cross-mode precisa de um TG.", xm_linked:"sala 00002 conectada", xm_waiting:"aguardando a sala 00002",
+  xm_hint:"Um rádio Yaesu em DN na sala 00002 (YSF2DMR) fala neste TG do BrandMeister, e o TG toca no Yaesu. Sem vocoder: os dois usam AMBE+2. A ponte entra no BrandMeister como mais um hotspot seu, com a mesma senha de hotspot."});
+Object.assign(I18N.es, {voice_ann:"Voz en la radio", ann_on:"Decir el indicativo tras cada llamada", ann_lang:"Voz", ann_min:"Solo tras llamadas de al menos (s)", ann_fav:"Solo favoritos",
+  ann_hint:"Solo DMR. Cuando una estación de la red termina, el hotspot deletrea su indicativo en tu radio, en el mismo slot. Nada va a la red.",
+  xm_on:"Puente", xm_tg:"TG de BrandMeister", xm_suffix:"Sufijo del equipo", xm_need_tg:"El cross-mode necesita un TG.", xm_linked:"sala 00002 conectada", xm_waiting:"esperando la sala 00002",
+  xm_hint:"Una radio Yaesu en DN en la sala 00002 (YSF2DMR) habla en este TG de BrandMeister, y el TG suena en la Yaesu. Sin vocoder: ambos usan AMBE+2. El puente entra en BrandMeister como otro hotspot tuyo, con la misma contraseña de hotspot."});

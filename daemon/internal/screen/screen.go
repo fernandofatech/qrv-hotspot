@@ -17,7 +17,7 @@ import (
 type Screen struct {
 	Store    *state.Store
 	Config   *config.Store
-	Status   func() string // short network status, e.g. "BM 7242 ok"
+	Status   func() string          // short network status, e.g. "BM 7242 ok"
 	TGName   func(tg string) string // talkgroup name for the call page, may be nil
 	dev      *oled.Dev
 	lastCall *state.Call

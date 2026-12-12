@@ -18,6 +18,7 @@ import (
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/config"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/notify"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/state"
+	"github.com/fernandofatech/qrv-hotspot/daemon/internal/voice"
 )
 
 type planner struct {
@@ -214,9 +215,26 @@ func (a *app) startExtras(stop chan struct{}) {
 	a.plan = p
 	a.notifier = notify.New(a.cfg.Get, a.refl.TGName)
 	a.store.OnStart = func(c state.Call) { a.notifier.Call(c, true) }
+	cfg := a.cfg.Get()
+	an := &announcer{a: a, clips: map[string]*voice.Clips{}, busy: make(chan struct{}, 1)}
+	if cfg.DMRProxy() {
+		if px, err := startDMRProxy(stop); err != nil {
+			log.Printf("dmr proxy: %v (announcements off)", err)
+		} else {
+			an.proxy = px
+		}
+	}
+	if cfg.CrossMode.Enabled {
+		if x, err := a.startCrossMode(stop); err != nil {
+			log.Printf("cross-mode: %v", err)
+		} else {
+			a.xmode = x
+		}
+	}
 	a.store.OnEnd = func(c state.Call) {
 		a.notifier.Call(c, false)
 		p.onEnd(c)
+		an.onEnd(c)
 	}
 	go func() {
 		t := time.NewTicker(30 * time.Second)
@@ -251,6 +269,15 @@ func (a *app) extrasRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true})
+	}))
+	mux.HandleFunc("GET /api/crossmode", a.admin(func(w http.ResponseWriter, r *http.Request) {
+		if a.xmode == nil {
+			writeJSON(w, map[string]any{"enabled": false})
+			return
+		}
+		st := a.xmode.status()
+		st["enabled"] = true
+		writeJSON(w, st)
 	}))
 	mux.HandleFunc("GET /metrics", a.metrics)
 }

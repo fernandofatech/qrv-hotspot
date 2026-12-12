@@ -206,6 +206,28 @@
     </div>
 
     <div class="panel">
+      <div class="panel-h"><span class="silk" data-t="voice_ann">Voice on the radio</span></div>
+      <div class="grid">
+        <label><span data-t="ann_on">Say the callsign after each call</span><select name="ann_on"><option value="false" data-t="off">Off</option><option value="true" data-t="on">On</option></select></label>
+        <label><span data-t="ann_lang">Voice</span><select name="ann_lang"><option value="pt_PT">Português</option><option value="en_GB">English</option></select></label>
+        <label><span data-t="ann_min">Only after calls of at least (s)</span><input name="ann_min" inputmode="numeric" placeholder="5"></label>
+        <label><span data-t="ann_fav">Only favorites</span><select name="ann_fav"><option value="false" data-t="off">Off</option><option value="true" data-t="on">On</option></select></label>
+      </div>
+      <p class="hint" data-t="ann_hint">DMR only. When a station from the network finishes, the hotspot spells its callsign to your radio on the same slot. Nothing goes to the network.</p>
+    </div>
+
+    <div class="panel">
+      <div class="panel-h"><span class="silk">Cross-mode C4FM ↔ DMR</span></div>
+      <div class="grid">
+        <label><span data-t="xm_on">Bridge</span><select name="xm_on"><option value="false" data-t="off">Off</option><option value="true" data-t="on">On</option></select></label>
+        <label><span data-t="xm_tg">BrandMeister talkgroup</span><input name="xm_tg" inputmode="numeric" placeholder="724"></label>
+        <label><span data-t="xm_suffix">Device suffix</span><input name="xm_suffix" inputmode="numeric" placeholder="16"></label>
+      </div>
+      <p class="hint" data-t="xm_hint">A Yaesu radio in DN mode on room 00002 (YSF2DMR) talks on this BrandMeister talkgroup, and the talkgroup is heard on the Yaesu. No vocoder: both use AMBE+2. The bridge logs in to BrandMeister as another hotspot of yours, with the same hotspot password.</p>
+      <pre id="xm-st" class="mut small"></pre>
+    </div>
+
+    <div class="panel">
       <div class="panel-h"><span class="silk" data-t="tgplan">Talkgroup plan (BrandMeister)</span></div>
       <div class="grid">
         <label><span data-t="follow_rf">One TG at a time</span><select name="follow_rf"><option value="false" data-t="off">Off</option><option value="true" data-t="on">On</option></select></label>

@@ -55,6 +55,32 @@ type XLX struct {
 	TG      int    `json:"tg"`      // talkgroup that carries the XLX (default 6)
 }
 
+// Announce speaks the callsign of the station that just talked, on the radio only (not to the
+// network), from the DMR voice clips of DMRGateway (AMBE+2, letters and digits).
+type Announce struct {
+	Enabled bool   `json:"enabled"`
+	Lang    string `json:"lang"`     // pt_PT | en_GB
+	MinSec  int    `json:"min_sec"`  // only after calls at least this long (0 = 5 s)
+	FavOnly bool   `json:"fav_only"` // only favorites (Notify.Favorites)
+}
+
+// CrossMode bridges C4FM (YSF, room 00002 of YSFGateway) and one BrandMeister talkgroup, with no
+// vocoder: both carry AMBE+2. It logs in to BrandMeister as an extra hotspot of yours.
+type CrossMode struct {
+	Enabled bool `json:"enabled"`
+	TG      int  `json:"tg"`     // BrandMeister talkgroup heard and spoken on (static on that device)
+	Suffix  int  `json:"suffix"` // hotspot suffix of the bridge device, e.g. 16 -> 724546516 (0 = 16)
+}
+
+// BridgeID is the DMR ID the cross-mode logs in with.
+func (s Settings) BridgeID() int {
+	suf := s.CrossMode.Suffix
+	if suf <= 0 || suf > 99 {
+		suf = 16
+	}
+	return s.DMRID*100 + suf
+}
+
 // Notify says who hears about traffic, and when: Telegram, plus the browser (favorites).
 type Notify struct {
 	Telegram  bool   `json:"telegram"`
@@ -129,6 +155,8 @@ type Settings struct {
 	MQTTName    string    `json:"mqtt_name"`
 	Notify      Notify    `json:"notify"`
 	TGPlan      TGPlan    `json:"tg_plan"`
+	Announce    Announce  `json:"announce"`
+	CrossMode   CrossMode `json:"cross_mode"`
 	Metrics     bool      `json:"metrics"` // /metrics for Prometheus, without login (counts only)
 }
 
@@ -427,9 +455,16 @@ func MMDVMHostINI(s Settings, dataDir string) string {
 	w.sec("DMR Network")
 	w.kv("Enable", b01(s.DMR))
 	w.kv("LocalAddress", "127.0.0.1")
-	w.kv("LocalPort", 62032)
-	w.kv("GatewayAddress", "127.0.0.1")
-	w.kv("GatewayPort", 62031)
+	if s.DMRProxy() {
+		w.comment("through ce-pid (voice announcements): see cmd/ce-pid/dmrproxy.go")
+		w.kv("LocalPort", 62034)
+		w.kv("GatewayAddress", "127.0.0.1")
+		w.kv("GatewayPort", 62033)
+	} else {
+		w.kv("LocalPort", 62032)
+		w.kv("GatewayAddress", "127.0.0.1")
+		w.kv("GatewayPort", 62031)
+	}
 	w.kv("Jitter", 360)
 	w.kv("Slot1", b01(s.Duplex))
 	w.kv("Slot2", 1)
@@ -594,3 +629,6 @@ func Write(s Settings, etcDir, dataDir string) ([]string, error) {
 	}
 	return changed, nil
 }
+
+// DMRProxy tells whether ce-pid sits between MMDVM-Host and DMRGateway.
+func (s Settings) DMRProxy() bool { return s.DMR && s.Announce.Enabled }

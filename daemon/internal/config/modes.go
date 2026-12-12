@@ -181,6 +181,11 @@ func YSFGatewayINI(s Settings, dataDir, shareDir string) string {
 	w.kv("ReloadTime", 60)
 	w.kv("ParrotAddress", "127.0.0.1")
 	w.kv("ParrotPort", 42012)
+	if s.CrossMode.Enabled {
+		// Room 00002 "YSF2DMR" of YSFGateway: ce-pid answers there and bridges to BrandMeister.
+		w.kv("YSF2DMRAddress", "127.0.0.1")
+		w.kv("YSF2DMRPort", 42013)
+	}
 	w.sec("FCS Network")
 	w.kv("Enable", 1)
 	w.kv("Rooms", filepath.Join(shareDir, "FCSRooms.txt"))

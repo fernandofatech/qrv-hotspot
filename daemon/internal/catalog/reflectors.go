@@ -122,7 +122,9 @@ func (r *Reflectors) Load() {
 			for id, n := range names {
 				out = append(out, Ref{ID: id, Name: n})
 			}
-			sort.Slice(out, func(i, j int) bool { return len(out[i].ID) < len(out[j].ID) || len(out[i].ID) == len(out[j].ID) && out[i].ID < out[j].ID })
+			sort.Slice(out, func(i, j int) bool {
+				return len(out[i].ID) < len(out[j].ID) || len(out[i].ID) == len(out[j].ID) && out[i].ID < out[j].ID
+			})
 			lists["dmr"] = out
 			continue
 		case "xlx": // "000;1.2.3.4;4004" lines

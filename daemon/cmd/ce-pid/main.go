@@ -212,6 +212,7 @@ type app struct {
 	modemInfo string
 	plan      *planner
 	notifier  *notify.Notifier
+	xmode     *crossMode
 }
 
 func main() {

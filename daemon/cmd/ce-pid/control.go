@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net"
 	"net/http"
@@ -360,6 +361,7 @@ func (a *app) profiles() []map[string]any {
 // applySettings saves, writes the .ini files and makes the gateways match. Used by the settings page,
 // profile switching and restore.
 func (a *app) applySettings(s config.Settings) (changed []string, restartErr string, err error) {
+	old := a.cfg.Get()
 	if err = a.cfg.Save(s); err != nil {
 		return nil, "", err
 	}
@@ -371,6 +373,16 @@ func (a *app) applySettings(s config.Settings) (changed []string, restartErr str
 		if e := system.Apply(config.GatewayUnits(s)); e != nil {
 			restartErr = e.Error()
 		}
+	}
+	// The DMR proxy and the cross-mode bridge start with ce-pid: restart it when they change.
+	if old.DMRProxy() != s.DMRProxy() || old.CrossMode != s.CrossMode ||
+		(s.CrossMode.Enabled && (old.ColorCode != s.ColorCode || old.DMRID != s.DMRID)) {
+		changed = append(changed, "ce-pid")
+		go func() {
+			time.Sleep(1500 * time.Millisecond) // let the HTTP answer go out
+			log.Print("restarting for the DMR proxy / cross-mode change")
+			os.Exit(0) // systemd (Restart=always) brings ce-pid back with the new settings
+		}()
 	}
 	return changed, restartErr, nil
 }
