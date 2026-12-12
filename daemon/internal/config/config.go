@@ -55,6 +55,34 @@ type XLX struct {
 	TG      int    `json:"tg"`      // talkgroup that carries the XLX (default 6)
 }
 
+// Notify says who hears about traffic, and when: Telegram, plus the browser (favorites).
+type Notify struct {
+	Telegram  bool   `json:"telegram"`
+	BotToken  string `json:"bot_token,omitempty"` // from @BotFather, secret
+	ChatID    string `json:"chat_id"`
+	TGs       string `json:"tgs"`       // comma separated talkgroups/reflectors to report; empty = all
+	Favorites string `json:"favorites"` // callsigns always reported, and highlighted in the browser
+	MinSec    int    `json:"min_sec"`   // shorter calls are ignored (0 = 3 s)
+	AtStart   bool   `json:"at_start"`  // report when the call starts instead of when it ends
+	Own       bool   `json:"own"`       // also report your own transmissions
+	Quiet     string `json:"quiet"`     // "23:00-07:00": no Telegram in this window (favorites too)
+}
+
+// SchedItem keeps one static talkgroup on BrandMeister during a weekly window.
+type SchedItem struct {
+	Days string `json:"days"` // "1-5", "0,6" or "" for every day (0 = Sunday)
+	From string `json:"from"` // "07:00"
+	To   string `json:"to"`   // "09:30"; To < From crosses midnight
+	TG   int    `json:"tg"`
+}
+
+// TGPlan automates talkgroups on BrandMeister (it needs the API key).
+type TGPlan struct {
+	Schedule []SchedItem `json:"schedule"`
+	FollowRF bool        `json:"follow_rf"` // one TG at a time: the TG you key up becomes the only static
+	IdleMin  int         `json:"idle_min"`  // drop dynamic TGs after this many minutes without traffic
+}
+
 func (s Settings) rfHang() int {
 	if s.RFModeHang <= 0 {
 		return 300
@@ -99,6 +127,9 @@ type Settings struct {
 	Display     Display   `json:"display"`
 	Language    string    `json:"language"`
 	MQTTName    string    `json:"mqtt_name"`
+	Notify      Notify    `json:"notify"`
+	TGPlan      TGPlan    `json:"tg_plan"`
+	Metrics     bool      `json:"metrics"` // /metrics for Prometheus, without login (counts only)
 }
 
 func Defaults() Settings {
@@ -234,6 +265,9 @@ func Public(s Settings) Settings {
 	if s.BMAPIKey != "" {
 		s.BMAPIKey = "********"
 	}
+	if s.Notify.BotToken != "" {
+		s.Notify.BotToken = "********"
+	}
 	return s
 }
 
@@ -243,6 +277,9 @@ func MergeSecrets(newS, old Settings) Settings {
 	}
 	if newS.BMAPIKey == "********" {
 		newS.BMAPIKey = old.BMAPIKey
+	}
+	if k := newS.Notify.BotToken; k == "********" || k == "" {
+		newS.Notify.BotToken = old.Notify.BotToken
 	}
 	for i, n := range newS.Networks {
 		if n.Password == "********" || n.Password == "" {

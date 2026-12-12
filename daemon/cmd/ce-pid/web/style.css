@@ -379,3 +379,7 @@ dialog h2 { margin: 0; font: 20px var(--lcdf); color: var(--lcd); }
   .savebar { bottom: 76px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.who b.fav{color:var(--amber,#ffb000);text-shadow:0 0 6px rgba(255,176,0,.6)}
+#plan-log{white-space:pre-wrap;max-height:9em;overflow:auto;margin:.4em 0 0;font-size:.8em}
+textarea{font:inherit;background:inherit;color:inherit;border:1px solid var(--line,#333);border-radius:4px;padding:.4em;width:100%;box-sizing:border-box}

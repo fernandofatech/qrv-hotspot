@@ -94,7 +94,7 @@ function item(c, long, isNew) {
   const res = c.result === "lost" ? `<span class="tag bad">${t("lost")}</span>` : c.result === "rejected" ? `<span class="tag bad">${t("rejected")}</span>` : "";
   return `<div class="item${isNew ? " new" : ""}">
     <div class="tm">${long ? fmtDate(c.start) : fmtTime(c.start)}</div>
-    <div class="who"><b>${esc(c.callsign || c.src_id)}</b><small>${esc(name)}</small></div>
+    <div class="who"><b${isFav(c.callsign) ? ' class="fav"' : ""}>${isFav(c.callsign) ? "★ " : ""}${esc(c.callsign || c.src_id)}</b><small>${esc(name)}</small></div>
     <div class="dst">${esc(dst(c))}${c.slot ? ` <small>TS${c.slot}</small>` : ""}</div>
     <div class="meta"><span class="tag m" style="${mc(c.mode)}">${esc(c.mode)}</span>
       ${c.source === "rf" ? `<span class="tag rf">RF</span>` : ""}${c.data ? `<span class="tag">${c.mode === "POCSAG" ? "PAGE" : "SMS"}</span>` : ""}${res}
@@ -374,7 +374,7 @@ async function pollLive() {
 }
 function events() {
   const es = new EventSource("/api/events");
-  es.onmessage = e => { snap = JSON.parse(e.data); renderList(); pollLive(); };
+  es.onmessage = e => { snap = JSON.parse(e.data); renderList(); pollLive(); alertCalls(snap.active); };
   es.onerror = () => { es.close(); setTimeout(events, 3000); };
 }
 async function pollStatus() {
@@ -556,6 +556,14 @@ async function loadSettings() {
   f.open_access.value = String(!!s.open_access); f.timeout_s.value = s.timeout_s || 240;
   f.rf_mode_hang.value = s.rf_mode_hang || ""; f.net_mode_hang.value = s.net_mode_hang || "";
   f.display_type.value = s.display.type; f.display_rotate.value = String(s.display.rotate);
+  const n = s.notify || {}, pl = s.tg_plan || {};
+  f.tg_on.value = String(!!n.telegram); f.tg_at_start.value = String(!!n.at_start); f.tg_token.value = "";
+  f.tg_token.placeholder = n.bot_token ? t("unchanged") : "123456:ABC…"; f.tg_chat.value = n.chat_id || "";
+  f.tg_min.value = n.min_sec || ""; f.tg_tgs.value = n.tgs || ""; f.tg_quiet.value = n.quiet || "";
+  f.favorites.value = n.favorites || ""; localStorage.qrvFavs = n.favorites || ""; f.tg_own.value = String(!!n.own); f.browser_alert.value = localStorage.qrvAlert || "off";
+  f.follow_rf.value = String(!!pl.follow_rf); f.idle_min.value = pl.idle_min || ""; f.metrics.value = String(!!s.metrics);
+  f.schedule.value = (pl.schedule || []).map(i => `${i.days ? i.days + " " : ""}${i.from}-${i.to} ${i.tg}`).join("\n");
+  loadPlan();
   buildModeCards();
   openMode = "";
 }
@@ -572,6 +580,21 @@ $("#f-set").onsubmit = async e => {
   s.open_access = f.open_access.value === "true"; s.timeout_s = +f.timeout_s.value || 240;
   s.rf_mode_hang = +f.rf_mode_hang.value || 0; s.net_mode_hang = +f.net_mode_hang.value || 0;
   s.display.type = f.display_type.value; s.display.rotate = f.display_rotate.value === "true";
+  s.notify = {telegram: f.tg_on.value === "true", at_start: f.tg_at_start.value === "true",
+    bot_token: f.tg_token.value.trim() || (settings.notify?.bot_token ? "********" : ""), chat_id: f.tg_chat.value.trim(),
+    min_sec: +f.tg_min.value || 0, tgs: f.tg_tgs.value.trim(), quiet: f.tg_quiet.value.trim(),
+    favorites: f.favorites.value.trim().toUpperCase(), own: f.tg_own.value === "true"};
+  localStorage.qrvAlert = f.browser_alert.value; localStorage.qrvFavs = s.notify.favorites;
+  if (f.browser_alert.value !== "off" && "Notification" in window && Notification.permission === "default") Notification.requestPermission();
+  const sched = [];
+  for (const line of f.schedule.value.split("\n").map(l => l.trim()).filter(Boolean)) {
+    const m2 = line.match(/^(?:([0-6][0-6,\-]*)\s+)?(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})\s+(\d+)$/);
+    if (!m2) return toast(t("bad_sched") + " " + line, true);
+    sched.push({days: m2[1] || "", from: m2[2].padStart(5, "0"), to: m2[3].padStart(5, "0"), tg: +m2[4]});
+  }
+  s.tg_plan = {schedule: sched, follow_rf: f.follow_rf.value === "true", idle_min: +f.idle_min.value || 0};
+  s.metrics = f.metrics.value === "true";
+  if ((sched.length || s.tg_plan.follow_rf || s.tg_plan.idle_min) && !settings.bm_api_key && !f.bm_api_key.value.trim()) toast(t("bm_nokey"), true);
   s.dmr = f["en_DMR"].checked; s.color_code = +f.color_code.value || 1;
   s.bm_api_key = f.bm_api_key.value.trim() || (settings.bm_api_key ? "********" : "");
   s.xlx = {enabled: f.xlx_enabled.value === "true", startup: +f.xlx_startup.value || 0, module: f.xlx_module.value.trim().toUpperCase(), tg: +f.xlx_tg.value || 0};
@@ -756,3 +779,46 @@ route(); events(); pollLive(); loadBM(); loadProfiles();
 setInterval(pollStatus, 10000);
 setInterval(loadBM, 60000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// ---------- alerts and talkgroup plan ----------
+async function loadPlan() {
+  try {
+    const p = await api("/api/plan"), tg = p.telegram;
+    $("#tg-st").textContent = tg.configured ? (tg.error ? "⚠ " + tg.error : `${tg.sent} ${t("sent")}`) : "";
+    const lines = [];
+    if (p.now_tg) lines.push(`${t("sched_now")}: TG ${p.now_tg}`);
+    if (p.plan.follow_tg) lines.push(`${t("follow_rf")}: TG ${p.plan.follow_tg}`);
+    $("#plan-log").textContent = lines.concat(p.plan.events || []).slice(0, 12).join("\n");
+  } catch (e) {}
+}
+$("#b-tgtest").onclick = async () => {
+  const st = $("#tg-st"); st.textContent = t("testing");
+  try { await post("/api/notify/test", {}); st.textContent = "✓ " + t("tg_ok"); } catch (e) { st.textContent = "⚠ " + e.message; }
+};
+
+// Browser alert: favorites (or every call) raise a notification and a short beep, once per call.
+const alerted = new Set();
+function favs() { return (localStorage.qrvFavs || "").toUpperCase().split(/[\s,;]+/).filter(Boolean); }
+function isFav(call) { const b = (call || "").toUpperCase().split(/[-\/ ]/)[0]; return favs().includes(b); }
+function beep() {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)(), o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(ac.destination); o.start();
+    o.frequency.setValueAtTime(1320, ac.currentTime + 0.09); o.stop(ac.currentTime + 0.18);
+  } catch (e) {}
+}
+function alertCalls(active) {
+  const mode = localStorage.qrvAlert || "off";
+  if (mode === "off") return;
+  for (const c of active || []) {
+    const key = c.mode + c.src_id + c.start;
+    if (alerted.has(key) || (mode === "fav" && !isFav(c.callsign))) continue;
+    alerted.add(key);
+    if (alerted.size > 300) alerted.clear();
+    beep();
+    const where = [c.city, c.state || c.country].filter(Boolean).join(", ");
+    const dst = c.mode === "DMR" ? (c.group ? "TG " + c.dst : "PC " + c.dst) : c.dst;
+    if ("Notification" in window && Notification.permission === "granted" && document.hidden)
+      new Notification(`${isFav(c.callsign) ? "⭐ " : ""}${c.callsign} ${c.name || ""}`, {body: `${dst} · ${where}`, tag: key, silent: true});
+  }
+}

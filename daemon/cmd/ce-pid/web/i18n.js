@@ -195,3 +195,31 @@ Object.assign(I18N.es, {
   ask_reboot: "¿Reiniciar el hotspot ahora?", ask_off: "¿Apagar el hotspot? Solo vuelve desenchufándolo.", ask_del: "Borrar memoria",
   restored: "Copia restaurada.", tg_ph: "TG",
 });
+
+Object.assign(I18N.en, {alerts:"Alerts", tg_when:"When", tg_end:"At the end of the call", tg_start:"When it starts",
+  tg_token:"Bot token (@BotFather)", tg_min:"Ignore calls shorter than (s)", tg_tgs:"Only these TGs / rooms", tg_quiet:"Quiet hours",
+  favorites:"Favorite callsigns (always reported, highlighted here)", tg_own:"My own calls", browser_alert:"Browser alert",
+  fav_only:"Favorites", all_calls:"Every call", tg_test:"Send a test", tg_ok:"sent, check Telegram", sent:"sent",
+  tg_hint:"Create a bot with @BotFather, send it a message, then put its token and your chat ID here (@userinfobot tells the ID). Groups work too.",
+  tgplan:"Talkgroup plan (BrandMeister)", follow_rf:"One TG at a time", idle_min:"Drop dynamic TGs after (min idle)",
+  schedule:"Schedule: one per line, \"days from-to TG\"", metrics:"Prometheus /metrics", sched_now:"Schedule now",
+  plan_hint:"Needs the BrandMeister API key (DMR card). One TG at a time: the TG you key up becomes the only static one and the dynamic ones are dropped. Days: 0 = Sunday … 6 = Saturday; leave out for every day.",
+  bad_sched:"Schedule line not understood:"});
+Object.assign(I18N.pt, {alerts:"Avisos", tg_when:"Quando", tg_end:"No fim do câmbio", tg_start:"Quando começa",
+  tg_token:"Token do bot (@BotFather)", tg_min:"Ignorar câmbios menores que (s)", tg_tgs:"Só estes TGs / salas", tg_quiet:"Horário de silêncio",
+  favorites:"Indicativos favoritos (sempre avisados, destacados aqui)", tg_own:"Meus próprios câmbios", browser_alert:"Alerta no navegador",
+  fav_only:"Favoritos", all_calls:"Todo câmbio", tg_test:"Mandar um teste", tg_ok:"enviado, veja o Telegram", sent:"enviados",
+  tg_hint:"Crie um bot no @BotFather, mande uma mensagem para ele e ponha aqui o token e o seu chat ID (o @userinfobot diz o ID). Grupos também funcionam.",
+  tgplan:"Plano de TG (BrandMeister)", follow_rf:"Um TG por vez", idle_min:"Derrubar TGs dinâmicos após (min parado)",
+  schedule:"Agenda: um por linha, \"dias início-fim TG\"", metrics:"Prometheus /metrics", sched_now:"Agenda agora",
+  plan_hint:"Precisa da chave de API do BrandMeister (cartão DMR). Um TG por vez: o TG em que você transmite vira o único estático e os dinâmicos caem. Dias: 0 = domingo … 6 = sábado; sem dias vale todo dia.",
+  bad_sched:"Linha da agenda não entendida:"});
+Object.assign(I18N.es, {alerts:"Avisos", tg_when:"Cuándo", tg_end:"Al final de la llamada", tg_start:"Cuando empieza",
+  tg_token:"Token del bot (@BotFather)", tg_min:"Ignorar llamadas menores de (s)", tg_tgs:"Solo estos TGs / salas", tg_quiet:"Horario de silencio",
+  favorites:"Indicativos favoritos (siempre avisados, destacados aquí)", tg_own:"Mis propias llamadas", browser_alert:"Alerta en el navegador",
+  fav_only:"Favoritos", all_calls:"Toda llamada", tg_test:"Enviar una prueba", tg_ok:"enviado, mira Telegram", sent:"enviados",
+  tg_hint:"Crea un bot con @BotFather, envíale un mensaje y pon aquí el token y tu chat ID (@userinfobot te dice el ID). Los grupos también funcionan.",
+  tgplan:"Plan de TG (BrandMeister)", follow_rf:"Un TG a la vez", idle_min:"Soltar TGs dinámicos tras (min sin uso)",
+  schedule:"Agenda: uno por línea, \"días inicio-fin TG\"", metrics:"Prometheus /metrics", sched_now:"Agenda ahora",
+  plan_hint:"Necesita la clave API de BrandMeister (tarjeta DMR). Un TG a la vez: el TG en que transmites queda como único estático y los dinámicos se sueltan. Días: 0 = domingo … 6 = sábado; sin días vale todos.",
+  bad_sched:"Línea de agenda no entendida:"});

@@ -71,6 +71,9 @@ type Store struct {
 	lookup    Lookup
 	listeners map[chan []byte]bool
 	LastEvent time.Time
+	// OnStart and OnEnd see every voice call (kerchunks excluded from OnEnd). They run in their own
+	// goroutine, so they may block (Telegram, BrandMeister API).
+	OnStart, OnEnd func(Call)
 }
 
 const heardMax = 200
@@ -245,6 +248,9 @@ func (s *Store) voiceEvent(cat string, ev map[string]any) bool {
 			}
 		}
 		s.Active[key] = c
+		if s.OnStart != nil {
+			go s.OnStart(*c)
+		}
 		return true
 	case "end", "lost", "timeout", "rejected", "invalid":
 		c := s.Active[key]
@@ -293,6 +299,9 @@ func (s *Store) finish(c Call) {
 	}
 	s.count(c)
 	s.persist(c)
+	if s.OnEnd != nil {
+		go s.OnEnd(c)
+	}
 }
 
 func (s *Store) count(c Call) {

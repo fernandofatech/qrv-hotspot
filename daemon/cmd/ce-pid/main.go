@@ -29,6 +29,7 @@ import (
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/config"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/logfile"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/mqtt"
+	"github.com/fernandofatech/qrv-hotspot/daemon/internal/notify"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/screen"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/state"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/system"
@@ -209,6 +210,8 @@ type app struct {
 	hub       *logHub
 	modemMu   sync.Mutex
 	modemInfo string
+	plan      *planner
+	notifier  *notify.Notifier
 }
 
 func main() {
@@ -303,6 +306,7 @@ func main() {
 	a.mq = &mqtt.Client{Addr: *broker, ClientID: "ce-pid", Topics: topics, OnMsg: a.onMQTT}
 	stop := make(chan struct{})
 	go a.mq.Run(stop)
+	a.startExtras(stop)
 	sc := &screen.Screen{Store: a.store, Config: cfg, Status: a.shortStatus}
 	go sc.Run(stop)
 
@@ -642,6 +646,7 @@ func (a *app) routes() http.Handler {
 		writeJSON(w, a.logs.all())
 	}))
 	a.controlRoutes(mux)
+	a.extrasRoutes(mux)
 	return mux
 }
 
