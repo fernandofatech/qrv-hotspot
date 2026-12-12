@@ -5,7 +5,7 @@ Wants=network-online.target mosquitto.service
 
 [Service]
 ExecStartPre=/bin/mkdir -p /var/lib/ce-pi/log
-ExecStart=/opt/ce-pi/bin/MMDVMHost /etc/ce-pi/mmdvmhost.ini
+ExecStart=/opt/ce-pi/bin/MMDVM-Host /etc/ce-pi/mmdvmhost.ini
 Restart=always
 RestartSec=5
 

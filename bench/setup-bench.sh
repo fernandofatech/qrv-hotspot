@@ -25,7 +25,7 @@ build() { # repo ref binary
   echo "$repo $(git -C "$dir" rev-parse --short HEAD) -> $PREFIX/bin/$bin"
 }
 
-build g4klx/MMDVM-Host "$MMDVM_HOST_REF" MMDVMHost
+build g4klx/MMDVM-Host "$MMDVM_HOST_REF" MMDVM-Host
 build g4klx/DMRGateway "$DMRGATEWAY_REF" DMRGateway
 
 # Broker only on localhost.
