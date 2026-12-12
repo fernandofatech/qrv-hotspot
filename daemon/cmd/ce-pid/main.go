@@ -307,7 +307,7 @@ func main() {
 	stop := make(chan struct{})
 	go a.mq.Run(stop)
 	a.startExtras(stop)
-	sc := &screen.Screen{Store: a.store, Config: cfg, Status: a.shortStatus}
+	sc := &screen.Screen{Store: a.store, Config: cfg, Status: a.shortStatus, TGName: a.refl.TGName}
 	go sc.Run(stop)
 
 	log.Printf("ce-pid %s (%s) listening on %s", version, runtime.GOARCH, *listen)

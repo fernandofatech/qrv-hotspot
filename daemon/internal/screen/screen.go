@@ -18,6 +18,7 @@ type Screen struct {
 	Store    *state.Store
 	Config   *config.Store
 	Status   func() string // short network status, e.g. "BM 7242 ok"
+	TGName   func(tg string) string // talkgroup name for the call page, may be nil
 	dev      *oled.Dev
 	lastCall *state.Call
 	lastSeen time.Time
@@ -83,17 +84,37 @@ func (s *Screen) drawCall(d *oled.Dev, c state.Call) {
 	}
 	d.Center(12, c.Callsign, scale)
 	y := 12 + 8*scale + 2
-	name := c.Name
-	if c.Country != "" {
-		name = strings.TrimSpace(name + " " + c.Country)
-	}
-	if name != "" {
-		if len(name) > 21 {
-			name = name[:21]
+	cut := func(v string) string {
+		if len(v) > 21 {
+			return v[:21]
 		}
-		d.Center(y, name, 1)
+		return v
 	}
-	d.Text(0, 56, dstText(c), 1, false)
+	where := c.City
+	if c.State != "" && where != "" {
+		where += ", " + c.State
+	}
+	if where == "" {
+		where = c.Country
+	}
+	if c.Name != "" {
+		d.Center(y, cut(c.Name), 1)
+		y += 9
+	}
+	if where != "" && y <= 47 {
+		d.Center(y, cut(where), 1)
+	}
+	dst := dstText(c)
+	if s.TGName != nil && c.Mode == "DMR" && c.Group {
+		if n := s.TGName(c.Dst); n != "" {
+			dst += " " + n
+		}
+	}
+	info0 := fmt.Sprintf("%.0fs", c.Duration)
+	if max := (oled.W - oled.TextWidth(info0, 1) - 4) / 6; len(dst) > max && max > 3 {
+		dst = dst[:max]
+	}
+	d.Text(0, 56, dst, 1, false)
 	info := fmt.Sprintf("%.0fs", c.Duration)
 	if c.BER > 0 {
 		info = fmt.Sprintf("%.1f%% %s", c.BER, info)
