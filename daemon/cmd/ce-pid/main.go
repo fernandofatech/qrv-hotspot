@@ -462,7 +462,10 @@ func (a *app) admin(h http.HandlerFunc) http.HandlerFunc {
 		if a.hasPass() {
 			_, p, ok := r.BasicAuth()
 			if !ok || !a.checkPass(p) {
-				w.Header().Set("WWW-Authenticate", `Basic realm="QRV Hotspot"`)
+				// The web app shows its own login; the browser's Basic prompt only for clients that are not it.
+				if r.Header.Get("X-QRV") == "" {
+					w.Header().Set("WWW-Authenticate", `Basic realm="QRV Hotspot"`)
+				}
 				http.Error(w, "login required", http.StatusUnauthorized)
 				return
 			}

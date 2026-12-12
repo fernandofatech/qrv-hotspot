@@ -39,26 +39,30 @@ function route() {
 addEventListener("hashchange", route);
 
 // ---------- auth ----------
-let auth = sessionStorage.auth || "";
+let auth = localStorage.qrvAuth || sessionStorage.auth || "";
+let asking = null; // one login prompt at a time, shared by every request waiting for it
 function askPassword() {
-  return new Promise(res => {
+  if (asking) return asking;
+  return asking = new Promise(res => {
     const d = $("#login"), f = $("#f-login");
     f.p.value = "";
-    d.onclose = () => res(d.returnValue === "ok" ? f.p.value : null);
-    d.showModal();
+    d.onclose = () => { asking = null; res(d.returnValue === "ok" ? f.p.value : null); };
+    d.returnValue = ""; d.showModal();
   });
 }
+const saveAuth = a => { auth = a; if (a) localStorage.qrvAuth = a; else localStorage.removeItem("qrvAuth"); };
 async function authed(path, opts = {}) {
-  opts.headers = Object.assign({}, opts.headers, auth ? {Authorization: "Basic " + auth} : {});
-  let r = await fetch(path, opts);
-  if (r.status === 401) {
+  const hdr = () => Object.assign({}, opts.headers, {"X-QRV": "1"}, auth ? {Authorization: "Basic " + auth} : {});
+  let r = await fetch(path, {...opts, headers: hdr()});
+  for (let tries = 0; r.status === 401 && tries < 3; tries++) {
+    const before = auth;
     const p = await askPassword();
     if (p === null) throw new Error(t("login_needed"));
-    auth = btoa("admin:" + p); sessionStorage.auth = auth;
-    opts.headers.Authorization = "Basic " + auth;
-    r = await fetch(path, opts);
-    if (r.status === 401) { auth = ""; sessionStorage.removeItem("auth"); throw new Error(t("wrong_pw")); }
+    if (auth === before) saveAuth(btoa("admin:" + p)); // another request may have logged in already
+    r = await fetch(path, {...opts, headers: hdr()});
+    if (r.status === 401) { saveAuth(""); toast(t("wrong_pw"), true); }
   }
+  if (r.status === 401) throw new Error(t("wrong_pw"));
   return r;
 }
 async function api(path, opts = {}) {
@@ -603,7 +607,7 @@ $("#f-pass").onsubmit = async e => {
   const f = e.target, m = $("#pass-msg");
   try {
     await post("/api/password", {Current: f.current.value, New: f.new.value});
-    auth = btoa("admin:" + f.new.value); sessionStorage.auth = auth; m.textContent = t("pw_ok"); f.reset(); checkSetup();
+    saveAuth(btoa("admin:" + f.new.value)); m.textContent = t("pw_ok"); f.reset(); checkSetup();
   } catch (err) { m.textContent = err.message; }
 };
 
@@ -727,7 +731,7 @@ $("#f-wiz").onsubmit = async e => {
   try {
     if (!health.has_password) {
       await post("/api/password", {Current: "", New: f.pw.value});
-      auth = btoa("admin:" + f.pw.value); sessionStorage.auth = auth;
+      saveAuth(btoa("admin:" + f.pw.value));
     }
     const s = await api("/api/settings");
     s.callsign = f.callsign.value.trim().toUpperCase(); s.dmr_id = +f.dmr_id.value;
