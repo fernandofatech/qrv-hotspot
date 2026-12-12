@@ -35,7 +35,7 @@ EOF
 cp -r "$ROOT/image" "$OUT/image"
 cp "$ROOT/LICENSE" "$ROOT/README.md" "$OUT/" 2>/dev/null || true
 echo "$VER" > "$OUT/VERSION"
-tar -C "$STAGE" -czf "$ROOT/dist/$NAME.tar.gz" "$NAME"
+COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -C "$STAGE" -czf "$ROOT/dist/$NAME.tar.gz" "$NAME"
 (cd "$ROOT/dist" && shasum -a 256 "$NAME.tar.gz" > "$NAME.tar.gz.sha256")
 cp "$ROOT/image/install-qrv.sh" "$ROOT/dist/install-qrv.sh"
 ls -la "$ROOT/dist"
