@@ -1,0 +1,12 @@
+[Unit]
+Description=QRV Hotspot YSF echo test (parrot)
+PartOf=ce-ysfgateway.service
+After=ce-ysfgateway.service
+
+[Service]
+ExecStart=/opt/ce-pi/bin/YSFParrot 42012
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

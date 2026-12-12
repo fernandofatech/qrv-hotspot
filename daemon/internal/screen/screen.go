@@ -15,10 +15,10 @@ import (
 )
 
 type Screen struct {
-	Store  *state.Store
-	Config *config.Store
-	Status func() string // short network status, e.g. "BM 7242 ok"
-	dev    *oled.Dev
+	Store    *state.Store
+	Config   *config.Store
+	Status   func() string // short network status, e.g. "BM 7242 ok"
+	dev      *oled.Dev
 	lastCall *state.Call
 	lastSeen time.Time
 }
@@ -155,5 +155,7 @@ func Splash(d *oled.Dev) {
 }
 
 // Exported for previews.
-func (s *Screen) DrawIdle(d *oled.Dev, cfg config.Settings, snap state.Snapshot) { s.drawIdle(d, cfg, snap) }
-func (s *Screen) DrawCall(d *oled.Dev, c state.Call)                               { s.drawCall(d, c) }
+func (s *Screen) DrawIdle(d *oled.Dev, cfg config.Settings, snap state.Snapshot) {
+	s.drawIdle(d, cfg, snap)
+}
+func (s *Screen) DrawCall(d *oled.Dev, c state.Call) { s.drawCall(d, c) }

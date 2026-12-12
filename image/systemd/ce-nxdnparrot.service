@@ -1,0 +1,12 @@
+[Unit]
+Description=QRV Hotspot NXDN echo test (parrot)
+PartOf=ce-nxdngateway.service
+After=ce-nxdngateway.service
+
+[Service]
+ExecStart=/opt/ce-pi/bin/NXDNParrot 42021
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

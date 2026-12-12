@@ -79,11 +79,116 @@ func (n *netStatus) get() (string, string, time.Time) {
 	return n.state, n.detail, n.since
 }
 
+// gwNames maps each gateway's MQTT name to the mode it serves.
+var gwNames = map[string]string{"dmr-gateway": "DMR", "dstar-gateway": "D-Star", "ysf-gateway": "YSF",
+	"p25-gateway": "P25", "nxdn-gateway": "NXDN", "dapnet-gateway": "POCSAG", "aprs-gateway": "APRS"}
+
+var gwUnits = map[string]string{"DMR": "ce-dmrgateway", "D-Star": "ce-dstargateway", "YSF": "ce-ysfgateway",
+	"P25": "ce-p25gateway", "NXDN": "ce-nxdngateway", "POCSAG": "ce-dapnetgateway", "APRS": "ce-aprsgateway"}
+
+type gwStatus struct {
+	State  string    `json:"state"` // ok | connecting | failed | idle | ""
+	Line   string    `json:"line"`
+	Target string    `json:"target"` // reflector or talkgroup linked now, from the gateway's JSON
+	At     time.Time `json:"at"`
+	JSON   bool      `json:"-"` // state came from the JSON link message: log lines no longer override it
+}
+
+type gwTable struct {
+	mu sync.Mutex
+	m  map[string]gwStatus
+}
+
+// classify reads one gateway log line and returns a link state when the line says something
+// about the network (the messages are plain English from the upstream programs).
+func classify(line string) string {
+	l := strings.ToLower(line)
+	switch {
+	case strings.Contains(l, "logged into the master successfully"), strings.Contains(l, "linked to"),
+		strings.Contains(l, "connected to"), strings.Contains(l, "login successful"),
+		strings.Contains(l, "logged in"), strings.Contains(l, "now linked"), strings.Contains(l, "link established"):
+		if strings.Contains(l, "disconnected") || strings.Contains(l, "unlinked") || strings.Contains(l, "not linked") {
+			return "idle"
+		}
+		return "ok"
+	case strings.Contains(l, "failed"), strings.Contains(l, "timed out"), strings.Contains(l, "timeout"),
+		strings.Contains(l, "unable to"), strings.Contains(l, "cannot"), strings.Contains(l, "closing down"),
+		strings.Contains(l, "error"):
+		return "failed"
+	case strings.Contains(l, "unlinked"), strings.Contains(l, "disconnect"), strings.Contains(l, "not linked"):
+		return "idle"
+	case strings.Contains(l, "linking to"), strings.Contains(l, "connecting"), strings.Contains(l, "opening"):
+		return "connecting"
+	}
+	return ""
+}
+
+func (g *gwTable) see(mode, line string) {
+	st := classify(line)
+	if st == "" {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.m == nil {
+		g.m = map[string]gwStatus{}
+	}
+	old := g.m[mode]
+	if old.JSON && st != "failed" {
+		old.Line = line
+		g.m[mode] = old
+		return
+	}
+	g.m[mode] = gwStatus{State: st, Line: line, Target: old.Target, At: time.Now()}
+}
+
+// link reads {"link":{"action":"linking|unlinked|failed|relinking","reflector":"..."|"talkgroup":n}},
+// published (retained) by the YSF, P25, NXDN and D-Star gateways.
+func (g *gwTable) link(mode string, payload []byte) {
+	var m struct {
+		Link *struct {
+			Action    string          `json:"action"`
+			Reason    string          `json:"reason"`
+			Reflector string          `json:"reflector"`
+			Talkgroup json.RawMessage `json:"talkgroup"`
+		} `json:"link"`
+	}
+	if json.Unmarshal(payload, &m) != nil || m.Link == nil {
+		return
+	}
+	l := m.Link
+	target := strings.TrimSpace(l.Reflector)
+	if target == "" && len(l.Talkgroup) > 0 {
+		target = "TG " + strings.Trim(string(l.Talkgroup), `"`)
+	}
+	st := map[string]string{"linking": "ok", "unlinked": "idle", "failed": "failed", "relinking": "connecting"}[l.Action]
+	if st == "" {
+		return
+	}
+	if st == "idle" {
+		target = ""
+	}
+	g.mu.Lock()
+	if g.m == nil {
+		g.m = map[string]gwStatus{}
+	}
+	g.m[mode] = gwStatus{State: st, Line: l.Action + " " + target + " (" + l.Reason + ")", Target: target, At: time.Now(), JSON: true}
+	g.mu.Unlock()
+}
+
+func (g *gwTable) get(mode string) gwStatus {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.m[mode]
+}
+
 type app struct {
 	cfg     *config.Store
 	store   *state.Store
 	ids     *system.IDs
 	cat     *catalog.Catalog
+	refl    *catalog.Reflectors
+	gws     gwTable
 	mq      *mqtt.Client
 	logs    logRing
 	files   *logfile.Writer
@@ -139,15 +244,20 @@ func main() {
 	a.files = &logfile.Writer{Dir: *logDir}
 	a.ids = &system.IDs{Path: filepath.Join(*data, "DMRIds.dat"), CSV: filepath.Join(*data, "radioid-users.csv")}
 	a.cat = &catalog.Catalog{Path: filepath.Join(*data, "DMR_Hosts.txt")}
+	a.refl = &catalog.Reflectors{DataDir: *data}
 	a.store = state.New(filepath.Join(*data, "history"), a.ids.Lookup)
 	a.net.set("connecting", "")
 
 	go func() {
 		a.ids.Load()
 		a.cat.Load()
+		a.refl.Load()
 		for {
 			if err := a.ids.Refresh(24 * time.Hour); err != nil {
 				log.Printf("dmr ids: %v", err)
+			}
+			if err := a.refl.Refresh(24 * time.Hour); err != nil {
+				log.Printf("reflectors: %v", err)
 			}
 			if err := a.cat.Refresh(24 * time.Hour); err != nil {
 				log.Printf("hosts: %v", err)
@@ -156,10 +266,15 @@ func main() {
 		}
 	}()
 
+	if !*render {
+		go system.Ensure(config.GatewayUnits(cfg.Get()))
+	}
 	name := cfg.Get().MQTTName
-	a.mq = &mqtt.Client{Addr: *broker, ClientID: "ce-pid", Topics: []string{
-		name + "/json", name + "/log", name + "/response", "dmr-gateway/log", "dmr-gateway/json"},
-		OnMsg: a.onMQTT}
+	topics := []string{name + "/json", name + "/log", name + "/response"}
+	for g := range gwNames {
+		topics = append(topics, g+"/log", g+"/json")
+	}
+	a.mq = &mqtt.Client{Addr: *broker, ClientID: "ce-pid", Topics: topics, OnMsg: a.onMQTT}
 	stop := make(chan struct{})
 	go a.mq.Run(stop)
 	sc := &screen.Screen{Store: a.store, Config: cfg, Status: a.shortStatus}
@@ -175,12 +290,17 @@ func (a *app) onMQTT(topic string, payload []byte) {
 		src = topic[:i]
 	}
 	switch {
-	case strings.HasSuffix(topic, "/json") && src != "dmr-gateway":
+	case strings.HasSuffix(topic, "/json") && gwNames[src] == "":
 		a.store.Handle(payload)
+	case strings.HasSuffix(topic, "/json"):
+		a.gws.link(gwNames[src], payload)
 	case strings.HasSuffix(topic, "/log"), strings.HasSuffix(topic, "/response"):
 		line := strings.TrimSpace(string(payload))
 		a.logs.add(src + ": " + line)
 		a.files.Write(src, line)
+		if mode := gwNames[src]; mode != "" {
+			a.gws.see(mode, line)
+		}
 		if src == "dmr-gateway" {
 			l := strings.ToLower(line)
 			switch {
@@ -195,6 +315,43 @@ func (a *app) onMQTT(topic string, payload []byte) {
 			}
 		}
 	}
+}
+
+// modeStatus is the "pill" of every mode: enabled, gateway running, network linked, on air now.
+func (a *app) modeStatus(cfg config.Settings) []map[string]any {
+	m := cfg.Modes
+	en := map[string]bool{"DMR": cfg.DMR, "D-Star": m.DStar.Enabled, "YSF": m.YSF.Enabled, "P25": m.P25.Enabled,
+		"NXDN": m.NXDN.Enabled, "POCSAG": m.POCSAG.Enabled, "APRS": m.APRS.Enabled}
+	target := map[string]string{"D-Star": m.DStar.Reflector, "YSF": m.YSF.Startup, "P25": m.P25.Static,
+		"NXDN": m.NXDN.Static, "POCSAG": "DAPNET", "APRS": m.APRS.Server}
+	for _, n := range cfg.Networks {
+		if n.Enabled {
+			target["DMR"] = n.Name
+			break
+		}
+	}
+	snap := a.store.Snapshot(0)
+	var out []map[string]any
+	for _, mode := range []string{"DMR", "D-Star", "YSF", "P25", "NXDN", "POCSAG", "APRS"} {
+		g := a.gws.get(mode)
+		state := g.State
+		if mode == "DMR" {
+			state, g.Line, g.At = a.net.get()
+		}
+		onAir := false
+		for _, c := range snap.Active {
+			if c.Mode == mode {
+				onAir = true
+			}
+		}
+		tg := target[mode]
+		if g.Target != "" {
+			tg = g.Target
+		}
+		out = append(out, map[string]any{"mode": mode, "enabled": en[mode], "unit": system.UnitState(gwUnits[mode]),
+			"link": state, "detail": g.Line, "since": g.At, "target": tg, "active": snap.Mode == mode || onAir})
+	}
+	return out
 }
 
 func (a *app) shortStatus() string {
@@ -288,6 +445,7 @@ func (a *app) routes() http.Handler {
 		writeJSON(w, map[string]any{
 			"snapshot": a.store.Snapshot(30), "host": system.HostInfo(), "version": version,
 			"network": map[string]any{"name": netName, "state": st, "detail": detail, "since": since},
+			"modes":   a.modeStatus(cfg),
 			"station": map[string]any{"callsign": cfg.Callsign, "dmr_id": cfg.DMRID, "tx_freq": cfg.TXFreq,
 				"rx_freq": cfg.RXFreq, "color_code": cfg.ColorCode, "duplex": cfg.Duplex,
 				"language": cfg.Language, "location": cfg.Location},
@@ -336,6 +494,13 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/networks", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, a.cat.All())
 	})
+	mux.HandleFunc("GET /api/reflectors/{mode}", func(w http.ResponseWriter, r *http.Request) {
+		l := a.refl.List(r.PathValue("mode"), r.URL.Query().Get("q"))
+		if len(l) > 400 {
+			l = l[:400]
+		}
+		writeJSON(w, l)
+	})
 	mux.HandleFunc("GET /api/lookup/{id}", func(w http.ResponseWriter, r *http.Request) {
 		c, n, co := a.ids.Lookup(r.PathValue("id"))
 		writeJSON(w, map[string]string{"callsign": c, "name": n, "country": co})
@@ -362,7 +527,7 @@ func (a *app) routes() http.Handler {
 		restartErr := ""
 		if len(changed) > 0 {
 			a.net.set("connecting", "")
-			if err := system.Restart("ce-dmrgateway", "ce-mmdvmhost"); err != nil {
+			if err := system.Apply(config.GatewayUnits(s)); err != nil {
 				restartErr = err.Error()
 			}
 		}
@@ -405,7 +570,7 @@ func (a *app) routes() http.Handler {
 	}))
 	mux.HandleFunc("POST /api/restart", a.admin(func(w http.ResponseWriter, r *http.Request) {
 		a.net.set("connecting", "")
-		if err := system.Restart("ce-dmrgateway", "ce-mmdvmhost"); err != nil {
+		if err := system.Apply(config.GatewayUnits(a.cfg.Get())); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}

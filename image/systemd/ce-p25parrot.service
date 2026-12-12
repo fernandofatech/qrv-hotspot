@@ -1,0 +1,12 @@
+[Unit]
+Description=QRV Hotspot P25 echo test (parrot)
+PartOf=ce-p25gateway.service
+After=ce-p25gateway.service
+
+[Service]
+ExecStart=/opt/ce-pi/bin/P25Parrot 42011
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -9,7 +9,7 @@ QRV_UNITS="mosquitto ce-mmdvmhost ce-dmrgateway ce-pid"
 # Everything of the old image that touches the radio, the web port or restarts services by itself.
 old_units() {
   systemctl list-unit-files --no-legend --type=service --type=timer 2>/dev/null | awk '{print $1}' | grep -E \
-'^(mmdvmhost|dmrgateway|ysfgateway|ysfparrot|p25gateway|p25parrot|nxdngateway|nxdnparrot|m17gateway|dgidgateway|dapnetgateway|aprsgateway|ircddbgateway|timeserver|dmr2ysf|dmr2nxdn|ysf2dmr|ysf2nxdn|ysf2p25|pistar-[a-z]+|wpsd-[a-z-]+|nginx|php[0-9.]*-fpm|shellinabox|mmdvm[a-z-]*)\.(service|timer)$' || true
+'^(mmdvmhost|dmrgateway|ysfgateway|ysfparrot|p25gateway|p25parrot|nxdngateway|nxdnparrot|m17gateway|dgidgateway|dapnetgateway|aprsgateway|ircddbgateway|timeserver|dmr2ysf|dmr2nxdn|ysf2dmr|ysf2nxdn|ysf2p25|pistar-[a-z]+|wpsd-[a-z-]+|nginx|php[0-9.]*-fpm|shellinabox|mmdvm[a-z-]*)\.(service|timer)$' | grep -v '^wpsd-metrics' || true
 }
 need_root() { [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }; }
 case "${1:-status}" in
@@ -27,12 +27,14 @@ on)
   systemctl stop $units >/dev/null 2>&1 || true
   pkill -x MMDVMHost 2>/dev/null || true; pkill -x MMDVM-Host 2>/dev/null || true; pkill -x DMRGateway 2>/dev/null || true; sleep 1
   systemctl enable --now $QRV_UNITS
+  # ce-pid starts the gateways of the enabled modes by itself.
   echo "QRV is on. Old image saved in $STATE (qrv off restores it)."
   ;;
 off)
   need_root
   [ -f "$STATE" ] || { echo "nothing saved, the old image was never switched off by qrv"; exit 1; }
-  systemctl disable --now ce-pid ce-dmrgateway ce-mmdvmhost >/dev/null 2>&1 || true
+  systemctl disable --now ce-pid ce-mmdvmhost ce-dmrgateway ce-dstargateway ce-ysfgateway ce-p25gateway \
+    ce-nxdngateway ce-dapnetgateway ce-aprsgateway ce-ysfparrot ce-p25parrot ce-nxdnparrot >/dev/null 2>&1 || true
   systemctl enable $(awk '$2=="enabled"{print $1}' "$STATE") >/dev/null 2>&1 || true
   systemctl start $(awk '$3=="active"{print $1}' "$STATE") >/dev/null 2>&1 || true
   rm -f "$STATE"

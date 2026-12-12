@@ -38,15 +38,15 @@ type Call struct {
 }
 
 type Today struct {
-	Date      string         `json:"date"`
-	Calls     int            `json:"calls"`
-	RFCalls   int            `json:"rf_calls"`
-	Airtime   float64        `json:"airtime_s"`
-	Longest   *Call          `json:"longest,omitempty"`
-	TopDst    []Count        `json:"top_dst"`
-	Stations  int            `json:"stations"`
-	dst       map[string]int
-	stations  map[string]bool
+	Date     string  `json:"date"`
+	Calls    int     `json:"calls"`
+	RFCalls  int     `json:"rf_calls"`
+	Airtime  float64 `json:"airtime_s"`
+	Longest  *Call   `json:"longest,omitempty"`
+	TopDst   []Count `json:"top_dst"`
+	Stations int     `json:"stations"`
+	dst      map[string]int
+	stations map[string]bool
 }
 
 type Count struct {
@@ -139,7 +139,9 @@ func (s *Store) Handle(payload []byte) {
 				}
 				changed = true
 			}
-		case "D-Star", "DMR", "YSF", "P25", "NXDN", "M17", "FM", "POCSAG":
+		case "POCSAG":
+			changed = s.pageEvent(ev) || changed
+		case "D-Star", "DMR", "YSF", "P25", "NXDN", "M17", "FM":
 			changed = s.voiceEvent(cat, ev) || changed
 		}
 	}
@@ -147,6 +149,15 @@ func (s *Store) Handle(payload []byte) {
 	if changed {
 		s.broadcast()
 	}
+}
+
+// pageEvent records a POCSAG/DAPNET page as a short entry in the heard list.
+func (s *Store) pageEvent(ev map[string]any) bool {
+	now := time.Now()
+	c := Call{Mode: "POCSAG", Source: "network", Start: now, End: now, Data: true,
+		SrcID: str(ev["ric"]), Callsign: "RIC " + str(ev["ric"]), Name: str(ev["message"]), Dst: "page", Result: "end"}
+	s.finish(c)
+	return true
 }
 
 func keyOf(mode string, slot int) string { return fmt.Sprintf("%s/%d", mode, slot) }
@@ -160,8 +171,18 @@ func (s *Store) voiceEvent(cat string, ev map[string]any) bool {
 	case "start", "late_entry":
 		c := &Call{Mode: cat, Slot: slot, Source: str(ev["source"]), Start: now, Active: true,
 			Group: str(ev["group"]) != "no", Data: str(ev["mode"]) == "data"}
-		c.SrcID = first(str(ev["src_id"]), str(ev["source_cs"]), str(ev["source_callsign"]))
-		c.Dst = first(str(ev["dst_id"]), str(ev["destination_cs"]), str(ev["dg-id"]))
+		// DMR/P25/NXDN use numeric ids; D-Star and YSF use callsigns (schema of MMDVM-Host).
+		c.SrcID = strings.TrimSpace(first(str(ev["src_id"]), str(ev["src_callsign"]), str(ev["source_cs"]), str(ev["source_callsign"])))
+		c.Dst = strings.TrimSpace(first(str(ev["dst_id"]), str(ev["reflector"]), str(ev["dst_callsign"]), str(ev["destination_cs"])))
+		if dg := str(ev["dg-id"]); cat == "YSF" && dg != "" && c.Dst == "" {
+			c.Dst = "DG-ID " + dg
+		}
+		if g, ok := ev["group"].(bool); ok {
+			c.Group = g
+		}
+		if cat == "D-Star" || cat == "YSF" {
+			c.Group = true
+		}
 		c.Callsign = first(str(ev["src_info"]), c.SrcID)
 		if s.lookup != nil && c.SrcID != "" {
 			if cs, name, country := s.lookup(c.SrcID); cs != "" {
@@ -208,7 +229,7 @@ func first(v ...string) string {
 }
 
 func (s *Store) finish(c Call) {
-	if c.Duration < 0.5 && c.Result != "rejected" {
+	if c.Duration < 0.5 && c.Result != "rejected" && c.Mode != "POCSAG" {
 		return // kerchunks are noise
 	}
 	s.Heard = append([]Call{c}, s.Heard...)

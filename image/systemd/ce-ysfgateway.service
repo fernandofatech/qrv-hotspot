@@ -1,0 +1,12 @@
+[Unit]
+Description=QRV Hotspot System Fusion reflectors (YSFGateway)
+After=network-online.target mosquitto.service
+Wants=network-online.target mosquitto.service
+
+[Service]
+ExecStart=/opt/ce-pi/bin/YSFGateway /etc/ce-pi/ysfgateway.ini
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

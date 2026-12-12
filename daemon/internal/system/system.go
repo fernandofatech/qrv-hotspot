@@ -18,7 +18,9 @@ import (
 	"time"
 )
 
-var Units = []string{"ce-mmdvmhost", "ce-dmrgateway"}
+// Units are shown on the System page; gateways of disabled modes stay stopped.
+var Units = []string{"ce-mmdvmhost", "ce-dmrgateway", "ce-dstargateway", "ce-ysfgateway", "ce-p25gateway",
+	"ce-nxdngateway", "ce-dapnetgateway", "ce-aprsgateway", "mosquitto"}
 
 func Systemctl(args ...string) (string, error) {
 	out, err := exec.Command("systemctl", args...).CombinedOutput()
@@ -37,6 +39,42 @@ func Restart(units ...string) error {
 		}
 	}
 	return nil
+}
+
+// Apply makes the running gateways match the enabled modes: the ones in on are enabled and
+// restarted (they read new .ini files), the ones in off are stopped and disabled, then MMDVM-Host
+// restarts last so it finds its gateways listening.
+func Apply(on, off []string) error {
+	var errs []string
+	if len(off) > 0 {
+		Systemctl(append([]string{"disable", "--now"}, off...)...)
+	}
+	if len(on) > 0 {
+		Systemctl(append([]string{"enable"}, on...)...)
+		for _, u := range on {
+			if out, err := Systemctl("restart", u); err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v %s", u, err, out))
+			}
+		}
+	}
+	if out, err := Systemctl("restart", "ce-mmdvmhost"); err != nil {
+		errs = append(errs, fmt.Sprintf("ce-mmdvmhost: %v %s", err, out))
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("%s", strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+// Ensure starts the gateways that should run and stops the others without restarting the ones
+// already up (used when ce-pid starts, so a daemon restart does not drop the network links).
+func Ensure(on, off []string) {
+	if len(off) > 0 {
+		Systemctl(append([]string{"disable", "--now"}, off...)...)
+	}
+	if len(on) > 0 {
+		Systemctl(append([]string{"enable", "--now"}, on...)...)
+	}
 }
 
 type Host struct {
@@ -106,19 +144,40 @@ func LocalIPs() []string {
 
 // IDs is the DMR ID → callsign/name/country table (RadioID user list).
 type IDs struct {
-	mu   sync.RWMutex
-	m    map[string][3]string
-	Path string // DMRIds.dat for MMDVM-Host (id<TAB>call<TAB>name)
-	CSV  string // cached RadioID CSV
+	mu     sync.RWMutex
+	m      map[string][3]string
+	byCall map[string]string
+	Path   string // DMRIds.dat for MMDVM-Host (id<TAB>call<TAB>name)
+	CSV    string // cached RadioID CSV
 }
 
 const radioidURL = "https://radioid.net/static/user.csv"
 
+// Lookup takes a numeric DMR/P25/NXDN id, or a callsign (D-Star, YSF: suffixes like "/MOB" or " A"
+// are cut), and returns callsign, name, country.
 func (d *IDs) Lookup(id string) (string, string, string) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
+	if id != "" && (id[0] < '0' || id[0] > '9') {
+		cs := strings.ToUpper(strings.FieldsFunc(id, func(r rune) bool { return r == ' ' || r == '/' || r == '-' })[0])
+		if k, ok := d.byCall[cs]; ok {
+			v := d.m[k]
+			return cs, v[1], v[2]
+		}
+		return cs, "", ""
+	}
 	v := d.m[id]
 	return v[0], v[1], v[2]
+}
+
+func (d *IDs) index() {
+	idx := make(map[string]string, len(d.m))
+	for k, v := range d.m {
+		if _, ok := idx[v[0]]; !ok && v[0] != "" {
+			idx[v[0]] = k
+		}
+	}
+	d.byCall = idx
 }
 
 func (d *IDs) Count() int {
@@ -171,6 +230,7 @@ func (d *IDs) Load() error {
 	}
 	d.mu.Lock()
 	d.m = m
+	d.index()
 	d.mu.Unlock()
 	if d.Path != "" {
 		os.WriteFile(d.Path+".tmp", []byte(dat.String()), 0o644)
@@ -238,6 +298,7 @@ func (d *IDs) loadDat() error {
 	}
 	d.mu.Lock()
 	d.m = m
+	d.index()
 	d.mu.Unlock()
 	return sc.Err()
 }
