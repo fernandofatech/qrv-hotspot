@@ -188,7 +188,7 @@ func YSFGatewayINI(s Settings, dataDir, shareDir string) string {
 	w.sec("GPSD")
 	w.kv("Enable", 0)
 	w.sec("Remote Commands")
-	w.kv("Enable", 0)
+	w.kv("Enable", 1)
 	return w.String()
 }
 
@@ -236,7 +236,7 @@ func P25GatewayINI(s Settings, dataDir string) string {
 	w.sec("GPSD")
 	w.kv("Enable", 0)
 	w.sec("Remote Commands")
-	w.kv("Enable", 0)
+	w.kv("Enable", 1)
 	return w.String()
 }
 
@@ -274,7 +274,7 @@ func NXDNGatewayINI(s Settings, dataDir string) string {
 	w.sec("GPSD")
 	w.kv("Enable", 0)
 	w.sec("Remote Commands")
-	w.kv("Enable", 0)
+	w.kv("Enable", 1)
 	return w.String()
 }
 
@@ -422,7 +422,7 @@ func DStarGatewayINI(s Settings, dataDir, shareDir string) string {
 	w.sec("D-Rats")
 	w.kv("Enabled", 0)
 	w.sec("Remote Commands")
-	w.kv("Enabled", 0)
+	w.kv("Enabled", 1)
 	w.sec("Access Control")
 	w.kv("WhiteList", "")
 	w.kv("BlackList", "")

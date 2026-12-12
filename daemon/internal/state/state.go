@@ -24,6 +24,9 @@ type Call struct {
 	Callsign string    `json:"callsign"`
 	Name     string    `json:"name,omitempty"`
 	Country  string    `json:"country,omitempty"`
+	City     string    `json:"city,omitempty"`
+	State    string    `json:"state,omitempty"`
+	Alias    string    `json:"alias,omitempty"` // DMR talker alias
 	Dst      string    `json:"dst"`
 	Group    bool      `json:"group"`
 	Start    time.Time `json:"start"`
@@ -54,8 +57,8 @@ type Count struct {
 	N   int    `json:"n"`
 }
 
-// Lookup resolves a DMR id to callsign, name and country. May be nil.
-type Lookup func(id string) (call, name, country string)
+// Lookup resolves an id or callsign to callsign, first name, city, state and country. May be nil.
+type Lookup func(id string) (call, name, city, region, country string)
 
 type Store struct {
 	mu        sync.RWMutex
@@ -149,6 +152,14 @@ func (s *Store) Handle(payload []byte) {
 				}
 				changed = true
 			}
+		case "Text": // DMR talker alias, D-Star/YSF slow data text
+			key := keyOf(str(ev["mode"]), int(num(ev["slot"])))
+			if c := s.Active[key]; c != nil {
+				if v := strings.TrimSpace(str(ev["value"])); v != "" {
+					c.Alias = v
+					changed = true
+				}
+			}
 		case "POCSAG":
 			changed = s.pageEvent(ev) || changed
 		case "D-Star", "DMR", "YSF", "P25", "NXDN", "M17", "FM":
@@ -229,8 +240,8 @@ func (s *Store) voiceEvent(cat string, ev map[string]any) bool {
 		}
 		c.Callsign = first(str(ev["src_info"]), c.SrcID)
 		if s.lookup != nil && c.SrcID != "" {
-			if cs, name, country := s.lookup(c.SrcID); cs != "" {
-				c.Callsign, c.Name, c.Country = cs, name, country
+			if cs, name, city, region, country := s.lookup(c.SrcID); cs != "" {
+				c.Callsign, c.Name, c.City, c.State, c.Country = cs, name, city, region, country
 			}
 		}
 		s.Active[key] = c

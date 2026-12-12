@@ -42,12 +42,15 @@ var webFS embed.FS
 type logRing struct {
 	mu    sync.Mutex
 	lines []string
+	hub   logHub
 }
 
 func (l *logRing) add(s string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.lines = append(l.lines, time.Now().Format("15:04:05 ")+s)
+	line := time.Now().Format("15:04:05 ") + s
+	l.lines = append(l.lines, line)
+	l.hub.send(line)
 	if len(l.lines) > 400 {
 		l.lines = l.lines[len(l.lines)-400:]
 	}
@@ -189,19 +192,23 @@ func (g *gwTable) get(mode string) gwStatus {
 }
 
 type app struct {
-	cfg     *config.Store
-	store   *state.Store
-	ids     *system.IDs
-	cat     *catalog.Catalog
-	refl    *catalog.Reflectors
-	gws     gwTable
-	mq      *mqtt.Client
-	logs    logRing
-	files   *logfile.Writer
-	net     netStatus
-	etcDir  string
-	dataDir string
-	authF   string
+	cfg       *config.Store
+	store     *state.Store
+	ids       *system.IDs
+	cat       *catalog.Catalog
+	refl      *catalog.Reflectors
+	gws       gwTable
+	mq        *mqtt.Client
+	logs      logRing
+	files     *logfile.Writer
+	net       netStatus
+	etcDir    string
+	dataDir   string
+	authF     string
+	resp      replies
+	hub       *logHub
+	modemMu   sync.Mutex
+	modemInfo string
 }
 
 func main() {
@@ -251,11 +258,16 @@ func main() {
 	a.ids = &system.IDs{Path: filepath.Join(*data, "DMRIds.dat"), CSV: filepath.Join(*data, "radioid-users.csv")}
 	a.cat = &catalog.Catalog{Path: filepath.Join(*data, "DMR_Hosts.txt")}
 	a.refl = &catalog.Reflectors{DataDir: *data}
-	a.store = state.New(filepath.Join(*data, "history"), a.ids.Lookup)
+	a.store = state.New(filepath.Join(*data, "history"), func(id string) (string, string, string, string, string) {
+		p, _ := a.ids.Person(id)
+		return p.Call, p.Name, p.City, p.State, p.Country
+	})
 	a.net.set("connecting", "")
 	if *logDir != "" {
 		a.recoverDMR(*logDir)
+		a.recoverModem(*logDir)
 	}
+	a.hub = &a.logs.hub
 
 	go func() {
 		for range time.Tick(30 * time.Second) {
@@ -286,7 +298,7 @@ func main() {
 	name := cfg.Get().MQTTName
 	topics := []string{name + "/json", name + "/log", name + "/response"}
 	for g := range gwNames {
-		topics = append(topics, g+"/log", g+"/json")
+		topics = append(topics, g+"/log", g+"/json", g+"/response")
 	}
 	a.mq = &mqtt.Client{Addr: *broker, ClientID: "ce-pid", Topics: topics, OnMsg: a.onMQTT}
 	stop := make(chan struct{})
@@ -310,6 +322,12 @@ func (a *app) onMQTT(topic string, payload []byte) {
 		a.gws.link(gwNames[src], payload)
 	case strings.HasSuffix(topic, "/log"), strings.HasSuffix(topic, "/response"):
 		line := strings.TrimSpace(string(payload))
+		if strings.HasSuffix(topic, "/response") {
+			a.resp.deliver(src, line)
+		}
+		if src == name0(a) {
+			a.seeModem(line)
+		}
 		a.logs.add(src + ": " + line)
 		a.files.Write(src, line)
 		if mode := gwNames[src]; mode != "" {
@@ -486,6 +504,7 @@ func (a *app) routes() http.Handler {
 			"snapshot": a.store.Snapshot(30), "host": system.HostInfo(), "version": version,
 			"network": map[string]any{"name": netName, "state": st, "detail": detail, "since": since},
 			"modes":   a.modeStatus(cfg),
+			"modem":   a.modemDesc(),
 			"station": map[string]any{"callsign": cfg.Callsign, "dmr_id": cfg.DMRID, "tx_freq": cfg.TXFreq,
 				"rx_freq": cfg.RXFreq, "color_code": cfg.ColorCode, "duplex": cfg.Duplex,
 				"language": cfg.Language, "location": cfg.Location},
@@ -619,5 +638,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/logs", a.admin(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, a.logs.all())
 	}))
+	a.controlRoutes(mux)
 	return mux
 }
+
+func name0(a *app) string { return a.cfg.Get().MQTTName }

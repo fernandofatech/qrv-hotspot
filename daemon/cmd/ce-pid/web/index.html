@@ -3,26 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0f17">
+<meta name="theme-color" content="#07080b">
 <title>QRV Hotspot</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
+<link rel="preload" href="qrv-lcd.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
   <div class="brand">
-    <img src="icon.svg" alt="" width="34" height="34">
-    <div>
-      <div class="call" id="hdr-call">QRV</div>
-      <div class="sub" id="hdr-sub">hotspot</div>
-    </div>
+    <span class="logo">QRV</span>
+    <span class="model">MULTIMODE DIGITAL HOTSPOT</span>
   </div>
   <nav class="tabs">
-    <a href="#live"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 11a1 1 0 1 0 1 1"/></svg><span data-t="tab_live">Live</span></a>
-    <a href="#history"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3"/></svg><span data-t="tab_history">History</span></a>
-    <a href="#settings"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="tab_settings">Settings</span></a>
-    <a href="#system"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg><span data-t="tab_system">System</span></a>
+    <a href="#radio"><i class="led"></i><span data-t="tab_radio">Radio</span></a>
+    <a href="#history"><i class="led"></i><span data-t="tab_history">Log</span></a>
+    <a href="#settings"><i class="led"></i><span data-t="tab_settings">Menu</span></a>
+    <a href="#system"><i class="led"></i><span data-t="tab_system">System</span></a>
   </nav>
   <select id="lang" aria-label="Language"></select>
 </header>
@@ -30,48 +28,124 @@
 <div id="banner" class="banner" hidden></div>
 
 <main>
-<!-- ============ LIVE ============ -->
-<section class="page" id="live">
-  <div class="modes" id="modes"></div>
+<!-- ============ RADIO (front panel) ============ -->
+<section class="page" id="radio">
+  <div class="chassis">
+    <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+    <div class="face">
+      <div class="side left">
+        <div class="knobwrap">
+          <div class="knob small" id="k-mode" role="slider" tabindex="0" aria-label="Mode"><div class="cap"><i></i></div></div>
+          <label class="silk">MODE</label>
+        </div>
+        <div class="keys">
+          <button class="key" id="b-mod" title="Module"><i></i>MOD</button>
+          <button class="key" id="b-direct" title="Direct entry"><i></i>ENT</button>
+          <button class="key" id="b-cwid"><i></i>CW ID</button>
+          <button class="key" id="b-fs"><i></i>MAP</button>
+        </div>
+      </div>
 
-  <div class="hero idle" id="oncall">
-    <div class="hero-top">
-      <span class="badge" id="call-mode">—</span>
-      <span class="badge ghost" id="call-src"></span>
-      <span class="live-dot" id="call-dot"></span>
+      <div class="lcdbox">
+        <div class="lcd" id="lcd">
+          <div class="l-top">
+            <span id="l-mode">----</span>
+            <span class="dim" id="l-slot"></span>
+            <span class="inv" id="l-src">IDLE</span>
+            <span class="flex"></span>
+            <span class="dim" id="l-net"></span>
+            <span id="l-clock">--:--</span>
+          </div>
+          <div class="l-main">
+            <div class="l-cs"><span id="l-flag" class="flag"></span><span id="l-call">QRV</span></div>
+            <div class="l-name" id="l-name"></div>
+            <div class="l-tg" id="l-tg"></div>
+          </div>
+          <div class="l-meter">
+            <span>S</span>
+            <div class="bars" id="l-bars"></div>
+            <span id="l-dur">0:00</span>
+            <span class="dim" id="l-ber"></span>
+          </div>
+          <div class="l-ch" id="l-ch" hidden>
+            <span class="inv" id="l-chmode">CH</span><span id="l-chtxt"></span><span class="blink" id="l-chhint">PUSH LINK</span>
+          </div>
+          <div class="l-foot">
+            <span id="l-freq">---.---- MHz</span><span class="flex"></span><span id="l-today"></span>
+          </div>
+        </div>
+        <div class="leds" id="leds"></div>
+      </div>
+
+      <div class="side right">
+        <div class="knobwrap">
+          <div class="knob big" id="k-ch" role="slider" tabindex="0" aria-label="Channel"><div class="cap"><i></i></div></div>
+          <label class="silk">CH · TG · REF</label>
+        </div>
+        <div class="keys">
+          <button class="key go" id="b-link"><i></i>LINK</button>
+          <button class="key stop" id="b-unlink"><i></i>UNLINK</button>
+        </div>
+      </div>
     </div>
-    <div class="hero-cs" id="call-cs">…</div>
-    <div class="hero-name" id="call-name"></div>
-    <div class="hero-bottom">
-      <div><small data-t="target">Target</small><b id="call-dst">—</b></div>
-      <div><small data-t="dur">Duration</small><b id="call-dur">—</b></div>
-      <div><small>BER</small><b id="call-ber">—</b></div>
+
+    <form class="direct" id="f-direct" hidden>
+      <span class="silk" id="direct-lbl">TG / REF</span>
+      <input id="direct-in" autocomplete="off" spellcheck="false">
+      <button class="key go"><i></i>LINK</button>
+    </form>
+
+    <div class="mems">
+      <span class="silk">MEM</span>
+      <div class="memkeys" id="mems"></div>
+      <button class="key mini" id="b-memsave" title="Save current setup as a memory"><i></i>M+</button>
     </div>
   </div>
 
-  <div class="stats">
-    <div class="stat"><b id="t-calls">0</b><small data-t="today_calls">Calls today</small></div>
-    <div class="stat"><b id="t-st">0</b><small data-t="today_stations">Stations</small></div>
-    <div class="stat"><b id="t-air">0s</b><small data-t="today_air">Airtime</small></div>
-    <div class="stat"><b id="t-rf">0</b><small data-t="today_rf">From your radio</small></div>
+  <div class="scope" id="scope">
+    <div class="scope-h">
+      <span class="silk">SCOPE · LIVE MAP</span>
+      <span class="flex"></span>
+      <span class="chip" id="scope-chip">—</span>
+      <button class="key mini" id="b-fs2" aria-label="Full screen"><i></i>⛶</button>
+    </div>
+    <div class="scope-v">
+      <svg id="map" preserveAspectRatio="xMidYMid slice"></svg>
+      <div class="ovl" id="ovl">
+        <div class="ovl-cs"><span id="o-flag" class="flag"></span><b id="o-call"></b></div>
+        <div id="o-name"></div><div id="o-tg"></div>
+      </div>
+    </div>
   </div>
 
-  <div class="card">
-    <div class="card-h"><h2 data-t="last_heard">Last heard</h2><div class="chips" id="top"></div></div>
-    <div class="list" id="heard"></div>
-    <p class="empty" id="heard-empty" data-t="nothing_yet" hidden>Nothing heard yet.</p>
+  <div class="duo">
+    <div class="panel">
+      <div class="panel-h"><span class="silk" data-t="last_heard">Last heard</span><span class="flex"></span><span class="mut" id="today"></span></div>
+      <div class="list" id="heard"></div>
+      <p class="empty" id="heard-empty" data-t="nothing_yet" hidden>Nothing heard yet.</p>
+    </div>
+    <div class="panel" id="bm-panel">
+      <div class="panel-h"><span class="silk">BRANDMEISTER</span><span class="flex"></span><span class="mut" id="bm-dev"></span></div>
+      <div class="tgs" id="bm-tgs"></div>
+      <form class="row" id="f-bm">
+        <input id="bm-tg" inputmode="numeric" data-tp="tg_ph" placeholder="TG">
+        <button class="key mini go"><i></i>+ STATIC</button>
+        <button class="key mini" type="button" id="b-bmdrop"><i></i>DROP DYN</button>
+      </form>
+      <p class="hint" id="bm-hint"></p>
+    </div>
   </div>
 </section>
 
 <!-- ============ HISTORY ============ -->
 <section class="page" id="history" hidden>
-  <div class="card">
+  <div class="panel">
     <div class="toolbar">
       <input id="h-q" type="search" data-tp="search_ph" placeholder="Callsign, ID or TG">
       <select id="h-days"><option value="1">24 h</option><option value="7" selected>7 d</option><option value="30">30 d</option><option value="365">1 y</option></select>
-      <button class="btn" id="h-go" data-t="search">Search</button>
+      <button class="key" id="h-go"><i></i><span data-t="search">Search</span></button>
     </div>
-    <p class="muted" id="h-count"></p>
+    <p class="mut" id="h-count"></p>
     <div class="list" id="h-rows"></div>
   </div>
 </section>
@@ -79,19 +153,21 @@
 <!-- ============ SETTINGS ============ -->
 <section class="page" id="settings" hidden>
   <form id="f-set" autocomplete="off">
-    <div class="card">
-      <h2 data-t="station">Station</h2>
+    <div class="panel">
+      <div class="panel-h"><span class="silk" data-t="station">Station</span></div>
       <div class="grid">
         <label><span data-t="callsign">Callsign</span><input name="callsign" required maxlength="8" class="upper"></label>
         <label><span>DMR ID</span><input name="dmr_id" inputmode="numeric" pattern="[0-9]*"></label>
         <label class="wide"><span data-t="location">Location</span><input name="location"></label>
         <label><span>Latitude</span><input name="latitude" inputmode="decimal"></label>
         <label><span>Longitude</span><input name="longitude" inputmode="decimal"></label>
+        <label><span data-t="description">Description</span><input name="description"></label>
+        <label><span>URL</span><input name="url"></label>
       </div>
     </div>
 
-    <div class="card">
-      <h2 data-t="radio">Radio</h2>
+    <div class="panel">
+      <div class="panel-h"><span class="silk" data-t="radio">Radio</span></div>
       <div class="grid">
         <label><span data-t="rx_freq">RX (MHz)</span><input name="rx" inputmode="decimal"></label>
         <label><span data-t="tx_freq">TX (MHz)</span><input name="tx" inputmode="decimal"></label>
@@ -99,16 +175,20 @@
         <label><span data-t="cwid">CW ID</span><select name="cw_id"><option value="false" data-t="off">Off</option><option value="true" data-t="on">On</option></select></label>
         <label><span>RX offset (Hz)</span><input name="rx_offset" inputmode="numeric"></label>
         <label><span>TX offset (Hz)</span><input name="tx_offset" inputmode="numeric"></label>
+        <label><span data-t="access">Who may use it</span><select name="open_access"><option value="false" data-t="access_self">Only my ID</option><option value="true" data-t="access_open">Anyone</option></select></label>
+        <label><span data-t="timeout">TX timeout (s)</span><input name="timeout_s" inputmode="numeric"></label>
+        <label><span data-t="rf_hang">Stay in mode after I talk (s)</span><input name="rf_mode_hang" inputmode="numeric" placeholder="300"></label>
+        <label><span data-t="net_hang">Stay in mode after network (s)</span><input name="net_mode_hang" inputmode="numeric" placeholder="5"></label>
       </div>
       <p class="hint" data-t="freq_hint">Simplex hotspot: RX and TX the same. Stay off the satellite and repeater sub-bands.</p>
     </div>
 
-    <h2 class="section" data-t="modes">Modes</h2>
+    <div class="panel-h out"><span class="silk" data-t="modes">Modes</span></div>
     <p class="hint" data-t="modes_hint">The hotspot listens to every enabled mode and answers in the one you key up in.</p>
     <div id="modecards"></div>
 
-    <div class="card">
-      <h2 data-t="display">Display</h2>
+    <div class="panel">
+      <div class="panel-h"><span class="silk" data-t="display">Display</span></div>
       <div class="grid">
         <label><span data-t="display">Display</span><select name="display_type"><option value="none" data-t="none">None</option><option value="ssd1306">OLED SSD1306 0.96"</option><option value="sh1106">OLED SH1106 1.3"</option></select></label>
         <label><span data-t="rotate">Rotate 180°</span><select name="display_rotate"><option value="false" data-t="off">Off</option><option value="true" data-t="on">On</option></select></label>
@@ -116,8 +196,8 @@
     </div>
 
     <div class="savebar">
-      <span id="set-msg" class="muted"></span>
-      <button class="btn primary" type="submit" data-t="save">Save and apply</button>
+      <span id="set-msg" class="mut"></span>
+      <button class="key go" type="submit"><i></i><span data-t="save">Save and apply</span></button>
     </div>
   </form>
 </section>
@@ -125,63 +205,108 @@
 <!-- ============ SYSTEM ============ -->
 <section class="page" id="system" hidden>
   <div class="cols">
-    <div class="card">
-      <h2 data-t="host">Host</h2>
+    <div class="panel">
+      <div class="panel-h"><span class="silk" data-t="host">Host</span></div>
       <dl class="kv" id="hostinfo"></dl>
-      <div class="row">
-        <button class="btn" id="b-restart" data-t="restart_radio">Restart radio services</button>
-        <button class="btn" id="b-cw" data-t="send_cw">Send CW ID</button>
+    </div>
+    <div class="panel">
+      <div class="panel-h"><span class="silk" data-t="services">Services</span></div>
+      <div class="svc" id="services"></div>
+      <div class="row wrap">
+        <button class="key" id="b-restart"><i></i><span data-t="restart_radio">Restart radio</span></button>
+        <button class="key" id="b-lists"><i></i><span data-t="update_lists">Update lists</span></button>
+        <button class="key stop" id="b-reboot"><i></i>REBOOT</button>
+        <button class="key stop" id="b-off"><i></i>POWER OFF</button>
       </div>
     </div>
-    <div class="card">
-      <h2 data-t="services">Services</h2>
-      <div class="svc" id="services"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h"><span class="silk" data-t="diag">Diagnostics</span><span class="flex"></span><button class="key mini" id="b-diag"><i></i>TEST</button></div>
+    <div class="diag" id="diag"></div>
+    <p class="hint" data-t="diag_hint">Echo test: DMR private call 9990 (BM parrot), YSF room 00001, P25 and NXDN TG 10, D-Star UR "       E".</p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h"><span class="silk" data-t="logs">Logs</span><span class="flex"></span>
+      <span class="live-ind" id="log-live">LIVE</span>
+      <a class="key mini" href="/api/logs/download" id="b-logdl"><i></i>DOWNLOAD</a></div>
+    <div class="row wrap">
+      <div class="chips" id="log-src"></div>
+      <input id="log-q" type="search" data-tp="filter" placeholder="filter" class="small">
+      <button class="key mini" id="b-logpause"><i></i>PAUSE</button>
     </div>
-  </div>
-  <div class="card">
-    <h2 data-t="admin_pw">Admin password</h2>
-    <form id="f-pass" class="row">
-      <input name="current" type="password" data-tp="current" placeholder="Current" autocomplete="current-password">
-      <input name="new" type="password" data-tp="new" placeholder="New" minlength="6" required autocomplete="new-password">
-      <button class="btn" data-t="change">Change</button>
-      <span id="pass-msg" class="muted"></span>
-    </form>
-  </div>
-  <div class="card">
-    <div class="card-h"><h2 data-t="logs">Logs</h2>
-      <div class="row"><input id="log-q" type="search" data-tp="filter" placeholder="filter" class="small"><button class="btn" id="b-logs" data-t="refresh">Refresh</button></div></div>
     <pre id="logs" class="logs"></pre>
   </div>
-  <p class="foot"><span id="ver">QRV Hotspot</span> · GPL-2.0 · MMDVM-Host &amp; gateways: G4KLX and contributors</p>
+
+  <div class="cols">
+    <div class="panel">
+      <div class="panel-h"><span class="silk" data-t="profiles">Memories (profiles)</span></div>
+      <div class="list" id="profiles"></div>
+      <div class="row"><input id="prof-name" data-tp="prof_ph" placeholder="Name"><button class="key mini go" id="b-profsave"><i></i>SAVE</button></div>
+    </div>
+    <div class="panel">
+      <div class="panel-h"><span class="silk" data-t="backup">Backup</span></div>
+      <p class="hint" data-t="backup_hint">Settings and memories in one file. Passwords included: keep it safe.</p>
+      <div class="row wrap">
+        <a class="key" href="/api/backup" id="b-backup"><i></i>DOWNLOAD</a>
+        <label class="key"><i></i>RESTORE<input type="file" id="restore" accept=".json,application/json" hidden></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="panel">
+      <div class="panel-h"><span class="silk">Wi-Fi</span><span class="flex"></span><button class="key mini" id="b-wifi"><i></i>SCAN</button></div>
+      <div class="list" id="wifi"></div>
+      <form class="row wrap" id="f-wifi">
+        <input name="ssid" placeholder="SSID" required>
+        <input name="password" type="password" data-tp="password" placeholder="Password" autocomplete="new-password">
+        <button class="key mini go"><i></i>ADD</button>
+      </form>
+      <p class="hint" data-t="wifi_hint">Adds a network to use when in range. The current connection stays.</p>
+    </div>
+    <div class="panel">
+      <div class="panel-h"><span class="silk" data-t="admin_pw">Admin password</span></div>
+      <form id="f-pass" class="row wrap">
+        <input name="current" type="password" data-tp="current" placeholder="Current" autocomplete="current-password">
+        <input name="new" type="password" data-tp="new" placeholder="New" minlength="6" required autocomplete="new-password">
+        <button class="key mini"><i></i><span data-t="change">Change</span></button>
+        <span id="pass-msg" class="mut"></span>
+      </form>
+    </div>
+  </div>
+  <p class="foot"><span id="ver">QRV Hotspot</span> · GPL-2.0 · MMDVM-Host &amp; gateways: G4KLX and contributors · map: Natural Earth · LCD font: Adafruit GFX (BSD)</p>
 </section>
 </main>
 
 <dialog id="login">
   <form method="dialog" id="f-login">
-    <img src="icon.svg" alt="" width="48" height="48">
-    <h2 data-t="login_title">Admin</h2>
-    <p class="muted" data-t="login_needed">Log in with the admin password.</p>
+    <span class="logo">QRV</span>
+    <p class="mut" data-t="login_needed">Log in with the admin password.</p>
     <input name="p" type="password" autocomplete="current-password">
-    <div class="row end"><button class="btn" value="cancel" data-t="cancel">Cancel</button><button class="btn primary" value="ok" data-t="enter">Enter</button></div>
+    <div class="row end"><button class="key" value="cancel"><i></i><span data-t="cancel">Cancel</span></button><button class="key go" value="ok"><i></i><span data-t="enter">Enter</span></button></div>
   </form>
 </dialog>
 
 <dialog id="wizard">
   <form id="f-wiz">
-    <img src="icon.svg" alt="" width="56" height="56">
+    <span class="logo">QRV</span>
     <h2 data-t="wiz_title">Welcome to QRV</h2>
-    <p class="muted" data-t="wiz_text">Four fields and you are on the air.</p>
+    <p class="mut" data-t="wiz_text">Four fields and you are on the air.</p>
     <label><span data-t="callsign">Callsign</span><input name="callsign" required class="upper" maxlength="8"></label>
     <label><span>DMR ID</span><input name="dmr_id" inputmode="numeric" required></label>
     <label><span data-t="tx_freq">Frequency (MHz)</span><input name="freq" inputmode="decimal" required></label>
     <label><span data-t="new_pw">Admin password (6+)</span><input name="pw" type="password" minlength="6" required autocomplete="new-password"></label>
-    <p class="muted" id="wiz-msg"></p>
-    <div class="row end"><button class="btn" type="button" id="wiz-skip" data-t="later">Later</button><button class="btn primary" data-t="start">Start</button></div>
+    <p class="mut" id="wiz-msg"></p>
+    <div class="row end"><button class="key" type="button" id="wiz-skip"><i></i><span data-t="later">Later</span></button><button class="key go"><i></i><span data-t="start">Start</span></button></div>
   </form>
 </dialog>
 
 <div id="toast" class="toast" hidden></div>
 <script src="i18n.js"></script>
+<script src="worldmap.js"></script>
+<script src="map.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

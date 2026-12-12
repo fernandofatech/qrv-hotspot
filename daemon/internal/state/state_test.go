@@ -6,11 +6,11 @@ import (
 )
 
 func TestCallLifecycle(t *testing.T) {
-	s := New("", func(id string) (string, string, string) {
+	s := New("", func(id string) (string, string, string, string, string) {
 		if id == "7245465" {
-			return "PU2TQF", "Fernando", "Brazil"
+			return "PU2TQF", "Fernando", "Sao Bernardo Do Campo", "Sao Paulo", "Brazil"
 		}
-		return "", "", ""
+		return "", "", "", "", ""
 	})
 	s.Handle([]byte(`{"MMDVM":{"mode":"DMR"}}`))
 	s.Handle([]byte(`{"DMR":{"timestamp":"x","mode":"voice","slot":2,"source":"rf","action":"start","src_id":7245465,"group":"yes","dst_id":91}}`))

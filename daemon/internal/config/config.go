@@ -46,6 +46,31 @@ type Display struct {
 	Bright  int    `json:"brightness"`
 }
 
+// XLX is the DMR link to an XLX reflector through DMRGateway (TG 6 by default, module change by
+// private call to 64000+module).
+type XLX struct {
+	Enabled bool   `json:"enabled"`
+	Startup int    `json:"startup"` // reflector number, e.g. 493
+	Module  string `json:"module"`  // A-Z
+	TG      int    `json:"tg"`      // talkgroup that carries the XLX (default 6)
+}
+
+func (s Settings) rfHang() int {
+	if s.RFModeHang <= 0 {
+		return 300
+	}
+	return s.RFModeHang
+}
+
+func (s Settings) netHang() int {
+	if s.NetModeHang <= 0 {
+		return 5
+	}
+	return s.NetModeHang
+}
+
+func (s Settings) selfOnly() int { return b01(!s.OpenAccess) }
+
 type Settings struct {
 	Callsign    string    `json:"callsign"`
 	DMRID       int       `json:"dmr_id"`
@@ -66,6 +91,11 @@ type Settings struct {
 	DMR         bool      `json:"dmr"`
 	Networks    []Network `json:"networks"`
 	Modes       Modes     `json:"modes"`
+	OpenAccess  bool      `json:"open_access"`   // false = only your own ID may key up the hotspot (SelfOnly)
+	RFModeHang  int       `json:"rf_mode_hang"`  // s the hotspot stays in a mode after you talk (0 = 300)
+	NetModeHang int       `json:"net_mode_hang"` // s after network traffic (0 = 5)
+	XLX         XLX       `json:"xlx"`
+	BMAPIKey    string    `json:"bm_api_key,omitempty"` // BrandMeister SelfCare API key (secret)
 	Display     Display   `json:"display"`
 	Language    string    `json:"language"`
 	MQTTName    string    `json:"mqtt_name"`
@@ -201,12 +231,18 @@ func Public(s Settings) Settings {
 	if s.Modes.POCSAG.AuthKey != "" {
 		s.Modes.POCSAG.AuthKey = "********"
 	}
+	if s.BMAPIKey != "" {
+		s.BMAPIKey = "********"
+	}
 	return s
 }
 
 func MergeSecrets(newS, old Settings) Settings {
 	if k := newS.Modes.POCSAG.AuthKey; k == "********" || k == "" {
 		newS.Modes.POCSAG.AuthKey = old.Modes.POCSAG.AuthKey
+	}
+	if newS.BMAPIKey == "********" {
+		newS.BMAPIKey = old.BMAPIKey
 	}
 	for i, n := range newS.Networks {
 		if n.Password == "********" || n.Password == "" {
@@ -244,8 +280,8 @@ func MMDVMHostINI(s Settings, dataDir string) string {
 	w.kv("Id", s.DMRID)
 	w.kv("Timeout", s.Timeout)
 	w.kv("Duplex", b01(s.Duplex))
-	w.kv("RFModeHang", 10)
-	w.kv("NetModeHang", 3)
+	w.kv("RFModeHang", s.rfHang())
+	w.kv("NetModeHang", s.netHang())
 	w.kv("Daemon", 0)
 	w.sec("Log")
 	w.kv("MQTTLevel", 2)
@@ -297,7 +333,7 @@ func MMDVMHostINI(s Settings, dataDir string) string {
 		mod = "B"
 	}
 	w.kv("Module", mod)
-	w.kv("SelfOnly", 0)
+	w.kv("SelfOnly", s.selfOnly())
 	w.kv("AckReply", 1)
 	w.kv("AckTime", 750)
 	w.kv("AckMessage", 0)
@@ -308,6 +344,7 @@ func MMDVMHostINI(s Settings, dataDir string) string {
 	w.kv("Enable", b01(s.DMR))
 	w.kv("Beacons", 0)
 	w.kv("ColorCode", s.ColorCode)
+	w.kv("SelfOnly", s.selfOnly())
 	w.kv("EmbeddedLCOnly", 0)
 	w.kv("DumpTAData", 1)
 	w.kv("TalkerAlias", 1)
@@ -319,20 +356,20 @@ func MMDVMHostINI(s Settings, dataDir string) string {
 	w.sec("System Fusion")
 	w.kv("Enable", b01(m.YSF.Enabled))
 	w.kv("LowDeviation", 0)
-	w.kv("SelfOnly", 0)
+	w.kv("SelfOnly", s.selfOnly())
 	w.kv("TXHang", 4)
 	w.kv("RemoteGateway", 0)
 	w.sec("P25")
 	w.kv("Enable", b01(m.P25.Enabled))
 	w.kv("NAC", m.P25.NAC)
-	w.kv("SelfOnly", 0)
+	w.kv("SelfOnly", s.selfOnly())
 	w.kv("OverrideUIDCheck", 0)
 	w.kv("RemoteGateway", 0)
 	w.kv("TXHang", 5)
 	w.sec("NXDN")
 	w.kv("Enable", b01(m.NXDN.Enabled))
 	w.kv("RAN", m.NXDN.RAN)
-	w.kv("SelfOnly", 0)
+	w.kv("SelfOnly", s.selfOnly())
 	w.kv("RemoteGateway", 0)
 	w.kv("TXHang", 5)
 	pocsag := m.POCSAG.Enabled && m.POCSAG.AuthKey != ""
@@ -423,7 +460,27 @@ func DMRGatewayINI(s Settings, dataDir string) string {
 	w.kv("Description", strings.ReplaceAll(s.Description, "\n", " "))
 	w.kv("URL", s.URL)
 	w.sec("XLX Network")
-	w.kv("Enabled", 0)
+	w.kv("Enabled", b01(s.XLX.Enabled))
+	w.kv("File", filepath.Join(dataDir, "XLXHosts.txt"))
+	w.kv("Port", 62030)
+	w.kv("Password", "passw0rd")
+	w.kv("ReloadTime", 60)
+	w.kv("Slot", 2)
+	tg := s.XLX.TG
+	if tg == 0 {
+		tg = 6
+	}
+	w.kv("TG", tg)
+	w.kv("Base", 64000)
+	if s.XLX.Startup > 0 {
+		w.kv("Startup", fmt.Sprintf("%03d", s.XLX.Startup))
+	}
+	if m := strings.ToUpper(strings.TrimSpace(s.XLX.Module)); m != "" {
+		w.kv("Module", m)
+	}
+	w.kv("Relink", 60)
+	w.kv("UserControl", 1)
+	w.kv("Debug", 0)
 	n := 0
 	for _, net := range s.Networks {
 		if n == 5 {
@@ -468,7 +525,7 @@ func DMRGatewayINI(s Settings, dataDir string) string {
 	w.sec("Dynamic TG Control")
 	w.kv("Enable", 1)
 	w.sec("Remote Commands")
-	w.kv("Enable", 0)
+	w.kv("Enable", 1)
 	return w.String()
 }
 

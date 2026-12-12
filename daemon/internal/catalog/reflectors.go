@@ -26,6 +26,14 @@ type Reflectors struct {
 	DataDir string
 	mu      sync.RWMutex
 	lists   map[string][]Ref
+	tgNames map[string]string
+}
+
+// TGName is the BrandMeister name of a talkgroup ("" when unknown).
+func (r *Reflectors) TGName(tg string) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.tgNames[tg]
 }
 
 const pistarUK = "https://www.pistar.uk/downloads/"
@@ -39,6 +47,8 @@ func (r *Reflectors) sources() []source {
 		{"nxdn", pistarUK + "NXDNHosts.json", filepath.Join(r.DataDir, "NXDNHosts.json")},
 		{"dstar", pistarUK + "DStar_Hosts.json", filepath.Join(r.DataDir, "dstar", "DStar_Hosts.json")},
 		{"", "https://radioid.net/static/nxdn.csv", filepath.Join(r.DataDir, "NXDN.csv")},
+		{"xlx", pistarUK + "XLXHosts.txt", filepath.Join(r.DataDir, "XLXHosts.txt")},
+		{"bmtg", "https://api.brandmeister.network/v2/talkgroup", filepath.Join(r.DataDir, "bm_talkgroups.json")},
 	}
 }
 
@@ -96,12 +106,35 @@ func (r *Reflectors) Refresh(maxAge time.Duration) error {
 
 func (r *Reflectors) Load() {
 	lists := map[string][]Ref{}
+	names := map[string]string{}
 	for _, s := range r.sources() {
 		if s.mode == "" {
 			continue
 		}
 		b, err := os.ReadFile(s.file)
 		if err != nil {
+			continue
+		}
+		switch s.mode {
+		case "bmtg":
+			json.Unmarshal(b, &names)
+			var out []Ref
+			for id, n := range names {
+				out = append(out, Ref{ID: id, Name: n})
+			}
+			sort.Slice(out, func(i, j int) bool { return len(out[i].ID) < len(out[j].ID) || len(out[i].ID) == len(out[j].ID) && out[i].ID < out[j].ID })
+			lists["dmr"] = out
+			continue
+		case "xlx": // "000;1.2.3.4;4004" lines
+			var out []Ref
+			for _, line := range strings.Split(string(b), "\n") {
+				f := strings.Split(strings.TrimSpace(line), ";")
+				if len(f) < 2 || strings.HasPrefix(f[0], "#") || f[0] == "" {
+					continue
+				}
+				out = append(out, Ref{ID: f[0], Name: "XLX" + f[0]})
+			}
+			lists["xlx"] = out
 			continue
 		}
 		var doc struct {
@@ -140,6 +173,7 @@ func (r *Reflectors) Load() {
 	}
 	r.mu.Lock()
 	r.lists = lists
+	r.tgNames = names
 	r.mu.Unlock()
 }
 
