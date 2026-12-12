@@ -30,7 +30,8 @@
 <main>
 <!-- ============ RADIO (front panel) ============ -->
 <section class="page" id="radio">
-  <div class="chassis">
+ <div class="rgrid">
+  <div class="chassis" id="chassis">
     <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
     <div class="face">
       <div class="side left">
@@ -39,10 +40,10 @@
           <label class="silk">MODE</label>
         </div>
         <div class="keys">
-          <button class="key" id="b-mod" title="Module"><i></i>MOD</button>
-          <button class="key" id="b-direct" title="Direct entry"><i></i>ENT</button>
-          <button class="key" id="b-cwid"><i></i>CW ID</button>
-          <button class="key" id="b-fs"><i></i>MAP</button>
+          <button class="key" id="b-vm" title="VFO / MEM (V)"><i></i>V/M</button>
+          <button class="key" id="b-direct" title="Command line (/)"><i></i>ENT</button>
+          <button class="key" id="b-mod" title="Module (O)"><i></i>MOD</button>
+          <button class="key" id="b-cwid" title="CW ID (C)"><i></i>CW</button>
         </div>
       </div>
 
@@ -52,6 +53,7 @@
             <span id="l-mode">----</span>
             <span class="dim" id="l-slot"></span>
             <span class="inv" id="l-src">IDLE</span>
+            <span class="inv vm" id="l-vm">VFO</span>
             <span class="flex"></span>
             <span class="dim" id="l-net"></span>
             <span id="l-clock">--:--</span>
@@ -83,16 +85,40 @@
           <label class="silk">CH · TG · REF</label>
         </div>
         <div class="keys">
-          <button class="key go" id="b-link"><i></i>LINK</button>
-          <button class="key stop" id="b-unlink"><i></i>UNLINK</button>
+          <button class="key go" id="b-link" title="Link (Enter)"><i></i>LINK</button>
+          <button class="key stop" id="b-unlink" title="Unlink (U)"><i></i>UNLINK</button>
+          <button class="key" id="b-rst" title="Modem reset (R R)"><i></i>RST</button>
+          <button class="key" id="b-fs" title="Map (F)"><i></i>MAP</button>
         </div>
       </div>
     </div>
 
-    <form class="direct" id="f-direct" hidden>
-      <span class="silk" id="direct-lbl">TG / REF</span>
-      <input id="direct-in" autocomplete="off" spellcheck="false">
-      <button class="key go"><i></i>LINK</button>
+    <div class="pad" id="pad">
+      <button class="key" data-pad="mode"><i></i>MODE ▸</button>
+      <button class="key" data-pad="prev"><i></i>◂ CH</button>
+      <button class="key" data-pad="next"><i></i>CH ▸</button>
+      <button class="key go" data-pad="link"><i></i>LINK</button>
+      <button class="key stop" data-pad="unlink"><i></i>UNLK</button>
+      <button class="key" data-pad="cmd"><i></i>CMD</button>
+      <button class="key" data-pad="more"><i></i>⋯</button>
+    </div>
+    <div class="padmore" id="padmore" hidden>
+      <button class="key mini" data-pad="vm"><i></i>V/M</button>
+      <button class="key mini" data-pad="mod"><i></i>MOD</button>
+      <button class="key mini" data-pad="cw"><i></i>CW ID</button>
+      <button class="key mini" data-pad="rst"><i></i>RST</button>
+      <button class="key mini" data-pad="map"><i></i>MAP</button>
+      <button class="key mini" data-pad="view"><i></i>VIEW</button>
+      <button class="key mini" data-pad="help"><i></i>?</button>
+    </div>
+
+    <form class="direct" id="f-direct" hidden autocomplete="off">
+      <span class="silk" id="direct-lbl">CMD</span>
+      <div class="cmdwrap">
+        <input id="direct-in" autocomplete="off" spellcheck="false" autocapitalize="characters" enterkeyhint="go" data-tp="cmd_ph" placeholder="91 · ysf brazil · dcs001 c · mem 2 · help">
+        <div class="opts" id="cmd-opts" hidden></div>
+      </div>
+      <button class="key go"><i></i>GO</button>
     </form>
 
     <div class="mems">
@@ -102,11 +128,14 @@
     </div>
   </div>
 
+  <div class="meters" id="meters"></div>
+
   <div class="scope" id="scope">
     <div class="scope-h">
       <span class="silk">SCOPE · LIVE MAP</span>
       <span class="flex"></span>
       <span class="chip" id="scope-chip">—</span>
+      <button class="key mini" id="b-view" title="View (Shift+V)"><i></i>VIEW</button>
       <button class="key mini" id="b-fs2" aria-label="Full screen"><i></i>⛶</button>
     </div>
     <div class="scope-v">
@@ -118,24 +147,72 @@
     </div>
   </div>
 
-  <div class="duo">
-    <div class="panel">
-      <div class="panel-h"><span class="silk" data-t="last_heard">Last heard</span><span class="flex"></span><span class="mut" id="today"></span></div>
+  <div class="dock panel" id="dock">
+    <div class="dock-h">
+      <div class="seg" id="dock-seg">
+        <button data-pane="heard" class="on"><span data-t="last_heard">Last heard</span></button>
+        <button data-pane="bm">BM</button>
+        <button data-pane="cp">CODEPLUG</button>
+      </div>
+      <span class="flex"></span><span class="mut" id="today"></span>
+    </div>
+    <div class="pane" id="pane-heard">
       <div class="list" id="heard"></div>
       <p class="empty" id="heard-empty" data-t="nothing_yet" hidden>Nothing heard yet.</p>
     </div>
-    <div class="panel" id="bm-panel">
-      <div class="panel-h"><span class="silk">BRANDMEISTER</span><span class="flex"></span><span class="mut" id="bm-dev"></span></div>
-      <div class="tgs" id="bm-tgs"></div>
-      <form class="row" id="f-bm">
-        <input id="bm-tg" inputmode="numeric" data-tp="tg_ph" placeholder="TG">
-        <button class="key mini go"><i></i>+ STATIC</button>
-        <button class="key mini" type="button" id="b-bmdrop"><i></i>DROP DYN</button>
+    <div class="pane" id="pane-bm" hidden>
+      <div id="bm-panel">
+        <div class="panel-h"><span class="silk">BRANDMEISTER</span><span class="flex"></span><span class="mut" id="bm-dev"></span></div>
+        <div class="tgs" id="bm-tgs"></div>
+        <form class="row" id="f-bm">
+          <input id="bm-tg" inputmode="numeric" data-tp="tg_ph" placeholder="TG">
+          <button class="key mini go"><i></i>+ STATIC</button>
+          <button class="key mini" type="button" id="b-bmdrop"><i></i>DROP DYN</button>
+        </form>
+        <p class="hint" id="bm-hint"></p>
+      </div>
+    </div>
+    <div class="pane" id="pane-cp" hidden>
+      <div class="row cp-bar">
+        <button class="key mini go" id="cp-addcur" type="button"><i></i><span data-t="cp_add_cur">+ CURRENT</span></button>
+        <button class="key mini" id="cp-new" type="button"><i></i>+ NEW</button>
+        <span class="flex"></span>
+        <button class="key mini" id="cp-imp" type="button"><i></i>CSV ⇪</button>
+        <button class="key mini" id="cp-exp" type="button"><i></i>CSV ⇩</button>
+        <input type="file" id="cp-file" accept=".csv,text/csv" hidden>
+      </div>
+      <form class="cp-edit" id="cp-edit" hidden>
+        <input name="name" maxlength="24" data-tp="cp_name" placeholder="NAME" class="upper">
+        <select name="mode"><option>DMR</option><option>XLX</option><option>D-Star</option><option>YSF</option><option>P25</option><option>NXDN</option></select>
+        <input name="target" maxlength="40" placeholder="TG / REF">
+        <button class="key mini go"><i></i>OK</button>
+        <button class="key mini" type="button" id="cp-cancel"><i></i>×</button>
       </form>
-      <p class="hint" id="bm-hint"></p>
+      <div class="list cp" id="cp-list"></div>
+      <p class="hint" data-t="cp_hint">V/M switches the channel knob between VFO (every talkgroup/reflector) and MEM (these channels).</p>
     </div>
   </div>
+ </div>
 </section>
+
+<dialog id="keys">
+  <form method="dialog">
+    <h2><span data-t="keys_title">Shortcuts</span></h2>
+    <div class="keygrid" id="keygrid"></div>
+    <div class="row end"><button class="key"><i></i>OK</button></div>
+  </form>
+</dialog>
+
+<dialog id="viewdlg">
+  <form method="dialog" id="f-view">
+    <h2>VIEW</h2>
+    <label><span data-t="view_density">Density</span><select name="density"><option value="auto">Auto</option><option value="normal">Normal</option><option value="compact">Compact</option></select></label>
+    <label><span data-t="view_map">Map</span><select name="map"><option value="on">On</option><option value="off">Off</option></select></label>
+    <label><span data-t="view_meters">Meters</span><select name="meters"><option value="on">On</option><option value="off">Off</option></select></label>
+    <label><span data-t="view_mems">Memories row</span><select name="mems"><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></label>
+    <div class="row end"><button class="key go"><i></i>OK</button></div>
+  </form>
+</dialog>
 
 <!-- ============ HISTORY ============ -->
 <section class="page" id="history" hidden>

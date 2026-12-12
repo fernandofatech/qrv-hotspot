@@ -222,6 +222,7 @@ func (a *app) startExtras(stop chan struct{}) {
 			log.Printf("dmr proxy: %v (announcements off)", err)
 		} else {
 			an.proxy = px
+			a.proxy = px
 			own := strconv.Itoa(cfg.DMRID)
 			a.store.Ignore = func(c state.Call) bool {
 				return c.Mode == "DMR" && c.Source == "network" && c.SrcID == own && px.Playing()

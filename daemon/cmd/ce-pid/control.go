@@ -314,6 +314,7 @@ func (a *app) liveFeed() map[string]any {
 		heard = append(heard, a.toLive(c, now))
 	}
 	out["heard"] = heard
+	out["meters"] = a.meters()
 	return out
 }
 
@@ -787,6 +788,13 @@ func (a *app) controlRoutes(mux *http.ServeMux) {
 				a.logs.add("qrv: host lists and RadioID updated")
 			}()
 			writeJSON(w, map[string]any{"ok": true})
+		case "restart_modem": // re-initialises the modem and re-enters the enabled modes
+			if e := system.Restart("ce-mmdvmhost"); e != nil {
+				http.Error(w, e.Error(), 500)
+				return
+			}
+			a.logs.add("qrv: modem reset from the panel")
+			writeJSON(w, map[string]any{"ok": true})
 		case "restart_all":
 			on, off := config.GatewayUnits(a.cfg.Get())
 			if e := system.Apply(on, off); e != nil {
@@ -795,7 +803,7 @@ func (a *app) controlRoutes(mux *http.ServeMux) {
 			}
 			writeJSON(w, map[string]any{"ok": true})
 		default:
-			http.Error(w, "action reboot | poweroff | update_lists | restart_all", 400)
+			http.Error(w, "action reboot | poweroff | update_lists | restart_modem | restart_all", 400)
 		}
 	}))
 

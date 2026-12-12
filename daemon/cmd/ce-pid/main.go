@@ -213,6 +213,7 @@ type app struct {
 	plan      *planner
 	notifier  *notify.Notifier
 	xmode     *crossMode
+	proxy     *dmrProxy
 }
 
 func main() {
@@ -637,6 +638,7 @@ func (a *app) routes() http.Handler {
 	}))
 	a.controlRoutes(mux)
 	a.extrasRoutes(mux)
+	a.codeplugRoutes(mux)
 	return mux
 }
 

@@ -29,6 +29,7 @@ function route() {
   if (id === "live") id = "radio";
   if (!$("#" + id + ".page")) id = "radio";
   $$(".page").forEach(p => p.hidden = p.id !== id);
+  document.body.classList.toggle("r-on", id === "radio"); measure();
   $$(".tabs a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + id));
   if (id === "settings") loadSettings().catch(e => toast(e.message, true));
   if (id === "system") loadSystem().catch(e => toast(e.message, true));
@@ -82,7 +83,7 @@ async function download(path) { // keeps the Basic auth header (a plain link wou
 
 // ---------- formatting ----------
 let snap = null, status = null, live = null;
-const fmtTime = s => new Date(s).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+const fmtTime = s => new Date(s).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"});
 const fmtDate = s => new Date(s).toLocaleString([], {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"});
 const fmtDur = s => s >= 3600 ? `${Math.floor(s / 3600)}h${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}`
   : s >= 60 ? `${Math.floor(s / 60)}m${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s)}s`;
@@ -113,6 +114,7 @@ function lcd() {
   const td = snap?.today || {};
   set("l-today", `${td.calls || 0} QSO · ${fmtDur(td.airtime_s || 0)}`);
   set("l-net", live?.net ? live.net.slice(0, 14) : "");
+  const vt = $("#l-vm"); vt.textContent = vm === "mem" ? "M" + String(cpIdx + 1).padStart(2, "0") : "VFO"; vt.classList.toggle("mem", vm === "mem");
   if (c) {
     const key = c.id + "/" + c.tg + "/" + c.mode;
     if (key !== callKey) {
@@ -244,6 +246,7 @@ function showCh(mode, txt, hint) {
   clearTimeout(chTimer); chTimer = setTimeout(() => $("#l-ch").hidden = true, 6000);
 }
 function chStep(s) {
+  if (vm === "mem") return cpStep(s);
   if (!chList.length) return modeChanged();
   chIdx = (chIdx + s + chList.length) % chList.length;
   showCh(chMode(), chLabel(chList[chIdx]), `${chIdx + 1}/${chList.length}`);
@@ -254,8 +257,9 @@ function target() {
   if (m === "XLX" || m === "D-Star") return id + " " + module;
   return id;
 }
-async function doLink(tgt) {
-  const m = chMode(); tgt = tgt || target();
+async function doLink(tgt, mode) {
+  if (!tgt && !mode && vm === "mem") return recallCh(cpIdx);
+  const m = mode || chMode(); tgt = tgt || target();
   if (!tgt) return toast(t("pick_first"), true);
   press("#b-link");
   try {
@@ -270,8 +274,8 @@ async function doLink(tgt) {
     }
   } catch (e) { toast(e.message, true); }
 }
-async function doUnlink() {
-  const m = chMode(); press("#b-unlink");
+async function doUnlink(mode) {
+  const m = mode || chMode(); press("#b-unlink");
   try {
     if (m === "DMR") {
       if (!bm?.has_key) return toast(t("bm_nokey_drop"), true);
@@ -293,13 +297,14 @@ $("#b-mod").onclick = () => {
   module = String.fromCharCode((module.charCodeAt(0) - 64) % 26 + 65); localStorage.qrvModule = module;
   if (chList[chIdx]) showCh(chMode(), chLabel(chList[chIdx]), "MODULE " + module); else toast("MODULE " + module);
 };
-$("#b-direct").onclick = () => { const f = $("#f-direct"); f.hidden = !f.hidden; f.dataset.kind = "ch"; $("#direct-lbl").textContent = chMode(); if (!f.hidden) $("#direct-in").focus(); };
+$("#b-direct").onclick = () => openCmd();
 $("#f-direct").onsubmit = async e => {
   e.preventDefault();
   const f = e.target, v = $("#direct-in").value.trim();
   if (!v) return;
-  if (f.dataset.kind === "mem") { await saveProfile(v); } else { await doLink(v.toUpperCase()); }
-  $("#direct-in").value = ""; f.hidden = true;
+  $("#cmd-opts").hidden = true;
+  if (f.dataset.kind === "mem") { await saveProfile(v); } else { cmdHist(v); await runCmd(v); }
+  $("#direct-in").value = ""; f.hidden = true; f.dataset.kind = "cmd";
 };
 $("#b-cwid").onclick = async () => { try { await post("/api/command", {Command: "cw " + status.station.callsign}); toast("CW ID"); } catch (e) { toast(e.message, true); } };
 const fullMap = () => { $("#scope").classList.toggle("full"); setTimeout(QRVMap.refit, 50); };
@@ -327,7 +332,7 @@ $("#b-bmdrop").onclick = async () => { try { await post("/api/bm", {action: "dro
 // ---------- memories (profiles) ----------
 let profs = [], armed = "";
 async function loadProfiles() {
-  try { profs = await api("/api/profiles"); } catch (e) { profs = []; }
+  try { profs = (await api("/api/profiles")) || []; } catch (e) { profs = []; }
   $("#mems").innerHTML = profs.map(p => `<button class="key mini${p.current ? " on" : ""}" data-p="${esc(p.name)}" title="${esc(p.modes.join(" ") + " · " + (p.network || ""))}"><i></i>${esc(p.name)}</button>`).join("")
     || `<span class="mut">${t("mem_none")}</span>`;
   const pl = $("#profiles");
@@ -367,7 +372,7 @@ async function pollLive() {
   clearTimeout(liveTimer);
   if (!document.hidden && !liveBusy) {
     liveBusy = true;
-    try { live = await fetch("/api/live", {cache: "no-store"}).then(r => r.json()); QRVMap.update(live); lcd(); renderLeds(); } catch (e) {}
+    try { live = await fetch("/api/live", {cache: "no-store"}).then(r => r.json()); QRVMap.update(live); lcd(); renderLeds(); renderMeters(); } catch (e) {}
     liveBusy = false;
   }
   liveTimer = setTimeout(pollLive, live?.active ? 1500 : 4000);
@@ -836,3 +841,377 @@ async function loadXM() {
       `YSFGateway: ${x.ysf_linked ? t("xm_linked") : t("xm_waiting")}`, `C4FM→DMR ${x.c4fm_to_dmr} · DMR→C4FM ${x.dmr_to_c4fm}`, x.last || ""].join("\n");
   } catch (e) {}
 }
+
+// =====================================================================================
+// v2 front panel: layout, meters, codeplug (VFO/MEM), command line, shortcuts, view.
+// =====================================================================================
+function measure() {
+  const r = document.documentElement.style, nav = $(".tabs"), b = $("#banner");
+  r.setProperty("--hdr", $(".top").offsetHeight + "px");
+  r.setProperty("--nav", getComputedStyle(nav).position === "fixed" ? nav.offsetHeight + "px" : "0px");
+  r.setProperty("--ban", b.hidden ? "0px" : b.offsetHeight + 12 + "px");
+}
+let rsz = 0;
+addEventListener("resize", () => { clearTimeout(rsz); rsz = setTimeout(() => { measure(); QRVMap.refit(); }, 120); });
+new MutationObserver(measure).observe($("#banner"), {attributes: true, childList: true});
+
+// ---------- meters ----------
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function sUnit(dbm) { // IARU above 30 MHz: S9 = -93 dBm, 6 dB per S unit
+  if (!dbm) return "";
+  return dbm >= -93 ? "S9" + (dbm > -93 ? "+" + (dbm + 93) : "") : "S" + clamp(Math.round(9 + (dbm + 93) / 6), 0, 9);
+}
+function upTxt(s) { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h${String(m).padStart(2, "0")}` : `${m}min`; }
+function cell(label, val, sub, pct, cls, title, bc) {
+  return `<div class="mt ${cls || ""}" title="${esc(title || "")}"><small>${label}</small><b>${val}${sub ? `<em>${esc(sub)}</em>` : ""}</b>` +
+    (pct == null ? "" : `<span class="bar"><i style="--v:${clamp(pct, 0, 100)}%${bc ? ";--bc:" + bc : ""}"></i></span>`) + `</div>`;
+}
+function renderMeters() {
+  const m = live?.meters; if (!m) return;
+  const c = live.active && live.current, out = [];
+  const rf = m.rf || {};
+  if (rf.rssi) out.push(cell("RX " + (rf.live ? "●" : ""), sUnit(rf.rssi), rf.rssi + " dBm", (rf.rssi + 130) / 0.8, rf.live ? "live" : "",
+    rf.live ? t("m_rx_live") : `${t("m_rx_last")}: ${rf.call || ""} · ${agoTxt(rf.ago)}`));
+  else out.push(cell("RX", "—", t("m_no_rf"), 0, "off", t("m_rx_none")));
+  out.push(rf.ber ? cell("BER", rf.ber.toFixed(1) + "%", "", 100 - rf.ber * 10, rf.ber > 5 ? "bad" : rf.ber > 2 ? "warn" : "", t("m_ber")) : cell("BER", "—", "", null, "off", t("m_ber")));
+  const tx = m.tx || {}, txOn = c && !c.rf;
+  out.push(cell("TX " + (txOn ? "●" : ""), txOn ? "ON AIR" : (tx.rf_level ?? "?") + "%", tx.power_w ? tx.power_w + " W" : "", tx.rf_level, txOn ? "live" : "",
+    `${t("m_tx")} · RF level ${tx.rf_level}% · ${(tx.tx_hz / 1e6).toFixed(4)} MHz${tx.duplex ? " duplex" : " simplex"} · CC${tx.cc}`, txOn ? "var(--mag)" : ""));
+  const ln = m.link || {}, wf = ln.wifi;
+  if (ln.route && !ln.route.startsWith("wl")) {
+    out.push(cell("LINK", "ETH", wf ? `Wi-Fi ${wf.dbm}` : ln.route, 100, "", `${t("m_link_eth")} (${ln.route})` + (wf ? ` · Wi-Fi ${wf.ssid || ""} ${wf.dbm} dBm ${t("m_standby")}` : "")));
+  } else if (wf) {
+    const bars = wf.dbm >= -55 ? 4 : wf.dbm >= -65 ? 3 : wf.dbm >= -75 ? 2 : 1;
+    out.push(cell("WI-FI", `<span class="sig4">${[1, 2, 3, 4].map(i => `<i class="${i <= bars ? "on" : ""}"></i>`).join("")}</span>${wf.dbm}`, "dBm", wf.quality,
+      bars < 2 ? "bad" : bars < 3 ? "warn" : "", `${wf.ssid || "Wi-Fi"} · ${wf.dbm} dBm · ${wf.quality}%`));
+  } else out.push(cell("LINK", "—", "", null, "off", ""));
+  const dmr = (status?.modes || []).find(x => x.mode === "DMR");
+  if (live.net) out.push(cell("NET", esc(live.net.replace(/^BM_?/, "BM ").slice(0, 12)), dmr ? (dmr.link === "ok" ? "OK" : dmr.link || "") : "", null,
+    dmr && dmr.link !== "ok" ? "warn" : "", (dmr?.detail || live.net)));
+  if (m.temp_c) out.push(cell("CPU", m.temp_c.toFixed(0) + "°C", "load " + (m.load ?? 0).toFixed(2), m.temp_c / 0.85,
+    m.temp_c > 80 ? "bad" : m.temp_c > 70 ? "warn" : "", t("m_cpu"), m.temp_c > 70 ? "var(--amb)" : ""));
+  if (m.mem_mb) out.push(cell("RAM", m.mem_mb + "", "MB " + t("m_free"), m.mem_mb / 4.6, m.mem_mb < 60 ? "warn" : "", t("m_ram")));
+  if (m.uptime_s) out.push(cell("UP", upTxt(m.uptime_s), "", null, "", t("m_up")));
+  const html = out.join("");
+  if ($("#meters").innerHTML !== html) $("#meters").innerHTML = html;
+}
+
+// ---------- dock panes ----------
+function pane(id) {
+  $$("#dock-seg button").forEach(b => b.classList.toggle("on", b.dataset.pane === id));
+  ["heard", "bm", "cp"].forEach(p => $("#pane-" + p).hidden = p !== id);
+  localStorage.qrvPane = id;
+}
+$("#dock-seg").onclick = e => { const b = e.target.closest("button[data-pane]"); if (b) pane(b.dataset.pane); };
+pane(localStorage.qrvPane || "heard");
+
+// ---------- codeplug + VFO/MEM ----------
+let cp = [], cpIdx = +(localStorage.qrvCh || 0), vm = localStorage.qrvVM === "mem" ? "mem" : "vfo", cpEdit = -1;
+async function loadCP() { try { cp = await fetch("/api/codeplug", {cache: "no-store"}).then(r => r.json()); } catch (e) { cp = []; } cpIdx = Math.min(cpIdx, Math.max(0, cp.length - 1)); renderCP(); }
+const chTarget = c => c.mode === "DMR" || c.mode === "P25" || c.mode === "NXDN" ? (/^\d+$/.test(c.target) ? "TG " : "") + c.target : c.target;
+function isCur(c) {
+  if (c.mode === "DMR") return (bm?.talkgroups || []).some(x => String(x.tg) === c.target);
+  const cur = ((status?.modes || []).find(x => x.mode === c.mode)?.target || "").toUpperCase().replace(/^TG /, "");
+  return cur && (cur === c.target.toUpperCase() || cur.startsWith(c.target.toUpperCase() + " ") || cur.replace(/\s+/g, "") === c.target.toUpperCase().replace(/\s+/g, ""));
+}
+function renderCP() {
+  $("#cp-list").innerHTML = cp.map((c, i) => `<div class="cprow${vm === "mem" && i === cpIdx ? " sel" : ""}${isCur(c) ? " cur" : ""}" data-i="${i}">
+    <span class="n">${String(i + 1).padStart(2, "0")}</span><b>${esc(c.name)}</b><span class="tag m" style="${mc(c.mode)}">${esc(c.mode)}</span>
+    <span class="tg">${esc(chTarget(c))}</span>
+    <span class="act"><button data-a="go" title="Link">▶</button><button data-a="up" title="Up">↑</button><button data-a="ed" title="Edit">✎</button><button data-a="rm" title="Delete">×</button></span></div>`).join("")
+    || `<p class="empty">${t("cp_empty")}</p>`;
+}
+async function saveCP() {
+  try { await post("/api/codeplug", cp); renderCP(); } catch (e) { toast(e.message, true); loadCP(); }
+}
+function selectMode(m) {
+  const i = ctlModes().indexOf(m);
+  if (i < 0) { toast(m + ": " + t("mode_off"), true); return false; }
+  modeIdx = i; localStorage.qrvMode = m; renderLeds(); return true;
+}
+function cpStep(s) {
+  if (!cp.length) return toast(t("cp_empty"), true);
+  cpIdx = (cpIdx + s + cp.length) % cp.length; localStorage.qrvCh = cpIdx;
+  const c = cp[cpIdx];
+  showCh("M" + String(cpIdx + 1).padStart(2, "0"), `${c.name} · ${c.mode} ${chTarget(c)}`, `${cpIdx + 1}/${cp.length}`);
+  renderCP(); lcd();
+  $(`#cp-list .cprow[data-i="${cpIdx}"]`)?.scrollIntoView({block: "nearest"});
+}
+async function recallCh(i) {
+  const c = cp[i]; if (!c) return toast(t("cp_empty"), true);
+  cpIdx = i; localStorage.qrvCh = i;
+  if (!selectMode(c.mode)) return;
+  await doLink(c.target, c.mode); renderCP(); lcd();
+}
+function setVM(v) {
+  vm = v || (vm === "vfo" ? "mem" : "vfo"); localStorage.qrvVM = vm; press("#b-vm");
+  if (vm === "mem") { if (!cp.length) loadCP(); cpStep(0); } else modeChanged();
+  renderCP(); lcd();
+}
+$("#cp-list").onclick = e => {
+  const row = e.target.closest(".cprow"); if (!row) return;
+  const i = +row.dataset.i, a = e.target.closest("button")?.dataset.a;
+  if (a === "go") return recallCh(i);
+  if (a === "rm") { cp.splice(i, 1); return saveCP(); }
+  if (a === "up" && i > 0) { [cp[i - 1], cp[i]] = [cp[i], cp[i - 1]]; return saveCP(); }
+  if (a === "ed") return editCh(i);
+  cpIdx = i; localStorage.qrvCh = i; if (vm !== "mem") { vm = "mem"; localStorage.qrvVM = vm; } cpStep(0);
+};
+$("#cp-list").ondblclick = e => { const row = e.target.closest(".cprow"); if (row && !e.target.closest("button")) recallCh(+row.dataset.i); };
+function editCh(i) {
+  cpEdit = i; const f = $("#cp-edit"), c = cp[i] || {name: "", mode: chMode() === "XLX" ? "XLX" : chMode(), target: ""};
+  f.hidden = false; f.name.value = c.name; f.mode.value = c.mode; f.target.value = c.target; f.name.focus();
+}
+$("#cp-new").onclick = () => editCh(-1);
+$("#cp-cancel").onclick = () => $("#cp-edit").hidden = true;
+$("#cp-edit").onsubmit = e => {
+  e.preventDefault(); const f = e.target;
+  const c = {name: f.name.value.trim().toUpperCase(), mode: f.mode.value, target: f.target.value.trim()};
+  if (!c.target) return f.target.focus();
+  if (cpEdit >= 0) cp[cpEdit] = c; else cp.push(c);
+  f.hidden = true; saveCP();
+};
+$("#cp-addcur").onclick = () => {
+  const m = chMode();
+  let tgt = vm === "vfo" && chList[chIdx] && !$("#l-ch").hidden ? target() : "";
+  if (!tgt) tgt = m === "DMR" ? String((bm?.talkgroups || []).find(x => x.kind !== "static")?.tg || (bm?.talkgroups || [])[0]?.tg || "")
+    : ((status?.modes || []).find(x => x.mode === m)?.target || "").replace(/^TG /, "");
+  if (!tgt) return toast(t("pick_first"), true);
+  const r = chList.find(x => String(x.id).trim().toUpperCase() === tgt.split(" ")[0].toUpperCase());
+  cp.push({name: ((r?.name && r.name !== r.id ? r.name : "") || tgt).toUpperCase().slice(0, 24).replace(/\s*·.*$/, ""), mode: m, target: tgt});
+  saveCP(); toast("CH " + cp.length + " · " + m + " " + tgt);
+};
+$("#cp-exp").onclick = () => {
+  const q = v => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  const csv = "name,mode,target\n" + cp.map(c => [c.name, c.mode, c.target].map(q).join(",")).join("\n") + "\n";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv"}));
+  a.download = (status?.station?.callsign || "qrv").toLowerCase() + "-codeplug.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+$("#cp-imp").onclick = () => $("#cp-file").click();
+$("#cp-file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rows = (await f.text()).split(/\r?\n/).map(l => (l.match(/("([^"]|"")*"|[^,]*)(,|$)/g) || []).map(x => x.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"').trim()))
+    .filter(r => r.length >= 3 && r[2] && !/^target$/i.test(r[2]));
+  const modes = {dmr: "DMR", xlx: "XLX", "d-star": "D-Star", dstar: "D-Star", ysf: "YSF", p25: "P25", nxdn: "NXDN"};
+  const add = rows.map(r => ({name: r[0].toUpperCase().slice(0, 24), mode: modes[r[1].toLowerCase()] || r[1], target: r[2]}));
+  if (!add.length) return toast(t("cp_bad_csv"), true);
+  cp = add; await saveCP(); toast(add.length + " CH"); e.target.value = "";
+};
+$("#b-vm").onclick = () => setVM();
+
+// ---------- modem reset ----------
+let rstArmed = 0;
+async function modemReset(now) {
+  if (!now && Date.now() - rstArmed > 3000) { rstArmed = Date.now(); press("#b-rst"); return toast(t("rst_again")); }
+  rstArmed = 0; press("#b-rst");
+  try { await post("/api/system", {action: "restart_modem"}); toast(t("rst_ok")); setTimeout(pollStatus, 4000); setTimeout(pollStatus, 9000); } catch (e) { toast(e.message, true); }
+}
+$("#b-rst").onclick = () => modemReset();
+
+// ---------- command line ----------
+const MODE_WORDS = {dmr: "DMR", bm: "DMR", tg: "DMR", xlx: "XLX", dstar: "D-Star", "d-star": "D-Star", ds: "D-Star", ref: "D-Star", dcs: "D-Star",
+  ysf: "YSF", c4fm: "YSF", fusion: "YSF", fcs: "YSF", p25: "P25", nxdn: "NXDN"};
+const CMDS = [
+  ["91", "cmd_tg"], ["ysf brazil", "cmd_ysf"], ["dcs001 c", "cmd_dstar"], ["xlx 493 e", "cmd_xlx"], ["p25 724", "cmd_p25"], ["nxdn 7245", "cmd_nxdn"],
+  ["+724", "cmd_static"], ["-724", "cmd_rm"], ["drop", "cmd_drop"], ["unlink", "cmd_unlink"], ["ch 3", "cmd_ch"], ["mem 1", "cmd_mem"],
+  ["save NAME", "cmd_save"], ["vfo", "cmd_vfo"], ["mem", "cmd_memmode"], ["mode ysf", "cmd_mode"], ["mod b", "cmd_mod"], ["cw", "cmd_cw"],
+  ["reset", "cmd_reset"], ["map", "cmd_map"], ["help", "cmd_help"]];
+function openCmd(prefill) {
+  const f = $("#f-direct"); f.hidden = false; f.dataset.kind = "cmd"; $("#direct-lbl").textContent = "CMD";
+  const i = $("#direct-in"); i.value = prefill || ""; i.focus(); cmdSuggest();
+}
+function cmdHist(v) { const h = JSON.parse(localStorage.qrvHist || "[]").filter(x => x !== v); h.unshift(v); localStorage.qrvHist = JSON.stringify(h.slice(0, 20)); }
+let cmdItems = [], cmdSel = -1, cmdTimer = 0;
+async function cmdSuggest() {
+  const v = $("#direct-in").value.trim(), lv = v.toLowerCase(), box = $("#cmd-opts");
+  const hist = JSON.parse(localStorage.qrvHist || "[]");
+  let items = [];
+  if (!v) items = hist.slice(0, 5).map(h => ({run: h, label: h, hint: "↺"})).concat(CMDS.slice(0, 8).map(c => ({run: c[0], label: c[0], hint: t(c[1])})));
+  else {
+    cp.forEach((c, i) => { if ((c.name + " " + c.target).toLowerCase().includes(lv)) items.push({run: "ch " + (i + 1), label: `CH ${i + 1} ${c.name}`, hint: c.mode + " " + chTarget(c)}); });
+    (profs || []).forEach(p => { if (p.name.toLowerCase().includes(lv)) items.push({run: "mem " + p.name, label: "MEM " + p.name, hint: p.modes.join(" ")}); });
+    CMDS.forEach(c => { if (c[0].startsWith(lv.split(" ")[0]) && lv.length < 8) items.push({run: c[0].includes(" ") ? c[0].split(" ")[0] + " " : c[0], label: c[0], hint: t(c[1]), fill: c[0].includes(" ")}); });
+    const [w, ...rest] = v.split(/\s+/), mw = MODE_WORDS[w.toLowerCase()], q = mw ? rest.join(" ") : v;
+    const mode = mw || (/^\d+$/.test(v) ? (["P25", "NXDN"].includes(chMode()) ? chMode() : "DMR") : null);
+    if (mode && CH_SRC[mode] && q.length >= 1) {
+      try {
+        const list = await api(`/api/reflectors/${CH_SRC[mode]}?q=${encodeURIComponent(q)}`);
+        if ($("#direct-in").value.trim() !== v) return;
+        list.slice(0, 8).forEach(r => items.push({run: `${w.toLowerCase() === mode.toLowerCase() || mw ? w : mode.toLowerCase()} ${String(r.id).trim()}${mode === "D-Star" && !/\s[A-Z]$/.test(r.id) ? " " + module : ""}`,
+          label: `${mode} ${String(r.id).trim()}`, hint: r.name !== r.id ? r.name : r.desc || ""}));
+      } catch (e) {}
+    }
+  }
+  cmdItems = items.slice(0, 12); cmdSel = -1;
+  box.innerHTML = cmdItems.map((it, i) => `<div data-i="${i}"><b>${esc(it.label)}</b><span>${esc(it.hint || "")}</span><small>${it.fill ? "…" : "↵"}</small></div>`).join("");
+  box.hidden = !cmdItems.length;
+}
+$("#direct-in").addEventListener("input", () => { if ($("#f-direct").dataset.kind !== "mem") { clearTimeout(cmdTimer); cmdTimer = setTimeout(cmdSuggest, 150); } });
+$("#direct-in").addEventListener("keydown", e => {
+  const box = $("#cmd-opts"), n = cmdItems.length;
+  if (e.key === "Escape") { $("#f-direct").hidden = true; box.hidden = true; e.stopPropagation(); return; }
+  if (box.hidden || !n) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); cmdSel = (cmdSel + (e.key === "ArrowDown" ? 1 : -1) + n) % n; }
+  else if (e.key === "Tab" || (e.key === "Enter" && cmdSel >= 0)) {
+    e.preventDefault(); const it = cmdItems[Math.max(0, cmdSel)];
+    $("#direct-in").value = it.run;
+    if (e.key === "Enter" && !it.fill) $("#f-direct").requestSubmit(); else cmdSuggest();
+    return;
+  } else return;
+  $$("div", box).forEach((d, i) => d.classList.toggle("on", i === cmdSel));
+});
+$("#cmd-opts").addEventListener("mousedown", e => {
+  const d = e.target.closest("[data-i]"); if (!d) return; e.preventDefault();
+  const it = cmdItems[+d.dataset.i]; $("#direct-in").value = it.run;
+  if (it.fill) { $("#direct-in").focus(); cmdSuggest(); } else $("#f-direct").requestSubmit();
+});
+$("#direct-in").addEventListener("blur", () => setTimeout(() => $("#cmd-opts").hidden = true, 150));
+
+function normDStar(s) { // "dcs001c" / "DCS001 C" / "ref001" -> "DCS001 C"
+  const m = s.toUpperCase().replace(/\s+/g, "").match(/^((?:REF|XRF|DCS|XLX)\d{3})([A-Z])?$/);
+  return m ? m[1] + " " + (m[2] || module) : s.toUpperCase();
+}
+async function linkIn(mode, arg) {
+  arg = String(arg || "").trim();
+  if (!arg) { selectMode(mode); return mode === "DMR" || mode === "XLX" || vm === "mem" ? null : modeChanged(); }
+  if (mode === "D-Star") arg = normDStar(arg);
+  if (mode === "XLX") { const m = arg.toUpperCase().replace(/^XLX/, "").match(/^(\d{3})\s*([A-Z])?$/); if (!m) return toast("XLX 493 E", true); arg = m[1] + " " + (m[2] || module); }
+  if (["DMR", "P25", "NXDN"].includes(mode) && !/^\d+$/.test(arg)) return toast(t("talkgroup_num"), true);
+  if (!selectMode(mode)) return;
+  await doLink(arg, mode);
+}
+async function bmCmd(action, tg) {
+  try { await post("/api/bm", tg ? {action, tg: +tg} : {action}); toast(action === "drop" ? "DROP DYNAMIC OK" : `TG ${tg} ${action === "add" ? "STATIC OK" : "REMOVED"}`); setTimeout(loadBM, 1200); }
+  catch (e) { toast(e.message, true); }
+}
+async function runCmd(raw) {
+  const s = raw.trim(); if (!s) return;
+  const [w0, ...rest] = s.split(/\s+/), w = w0.toLowerCase(), arg = rest.join(" ");
+  switch (w) {
+    case "help": case "?": case "h": return showKeys();
+    case "unlink": case "unl": case "off": return doUnlink(arg ? MODE_WORDS[arg.toLowerCase()] : undefined);
+    case "drop": return bmCmd("drop");
+    case "static": case "add": return bmCmd("add", arg);
+    case "rm": case "del": case "remove": return bmCmd("remove", arg);
+    case "vfo": return setVM("vfo");
+    case "mem": case "m": case "ch": case "c":
+      if (!arg) return w === "mem" || w === "m" ? setVM("mem") : toast("ch 3", true);
+      if (w === "mem") { const p = /^\d+$/.test(arg) ? (profs || [])[+arg - 1] : (profs || []).find(x => x.name.toLowerCase() === arg.toLowerCase()); return p ? applyProfile(p.name) : toast("MEM ?", true); }
+      { const i = /^\d+$/.test(arg) ? +arg - 1 : cp.findIndex(c => c.name.toLowerCase() === arg.toLowerCase()); return cp[i] ? recallCh(i) : toast("CH ?", true); }
+    case "save": return arg ? saveProfile(arg) : toast("save NAME", true);
+    case "mode": { const m = MODE_WORDS[arg.toLowerCase()]; if (m && selectMode(m) && vm === "vfo") modeChanged(); return; }
+    case "mod": case "module": if (/^[a-z]$/i.test(arg)) { module = arg.toUpperCase(); localStorage.qrvModule = module; toast("MODULE " + module); } return;
+    case "cw": return $("#b-cwid").click();
+    case "reset": case "rst": return modemReset(true);
+    case "map": return fullMap();
+    case "view": return openView();
+  }
+  if (MODE_WORDS[w] && !["ref", "dcs", "fcs"].includes(w)) return linkIn(MODE_WORDS[w], arg);
+  if (/^\+\d+$/.test(s)) return bmCmd("add", s.slice(1));
+  if (/^-\d+$/.test(s)) return bmCmd("remove", s.slice(1));
+  if (/^(REF|XRF|DCS)\s*\d{3}\s*[A-Z]?$/i.test(s)) return linkIn("D-Star", s);
+  if (/^XLX\s*\d{3}\s*[A-Z]?$/i.test(s)) return linkIn(ctlModes().includes("XLX") ? "XLX" : "D-Star", s);
+  if (/^FCS\s*\d{3}/i.test(s)) return linkIn("YSF", s.replace(/\s+/g, "").toUpperCase());
+  if (/^\d+$/.test(s)) {
+    const m = chMode();
+    if (m === "YSF" && s.length === 5) return linkIn("YSF", s);
+    return linkIn(["P25", "NXDN"].includes(m) ? m : "DMR", s);
+  }
+  if (ctlModes().includes("YSF")) return linkIn("YSF", s);
+  toast(t("unknown_cmd") + ": " + s, true);
+}
+
+// ---------- shortcuts ----------
+const KEYS = [
+  ["h_radio"], ["← →  [ ]", "k_ch"], ["↑ ↓", "k_mode"], ["Enter", "k_link"], ["U · Backspace", "k_unlink"], ["V", "k_vm"], ["1 … 9", "k_num"],
+  ["/  :  Ctrl K", "k_cmd"], ["O", "k_mod"], ["C", "k_cw"], ["R R", "k_rst"], ["F", "k_map"],
+  ["h_view"], ["H · B · P", "k_panes"], ["Shift V", "k_view"], ["Alt 1 … 4", "k_tabs"], ["Esc", "k_esc"], ["?", "k_help"],
+  ["h_touch"], ["⇆ / ⇅ LCD", "k_swipe"]];
+function showKeys() {
+  $("#keygrid").innerHTML = KEYS.map(k => k.length === 1 ? `<h4>${t(k[0])}</h4>` : `<span><kbd>${esc(k[0])}</kbd></span><span>${esc(t(k[1]))}</span>`).join("") +
+    `<h4>${t("h_cmd")}</h4>` + CMDS.map(c => `<span><kbd>${esc(c[0])}</kbd></span><span>${esc(t(c[1]))}</span>`).join("");
+  $("#keys").showModal();
+}
+let rArm = 0, numBuf = "", numTimer = 0;
+addEventListener("keydown", e => {
+  if (e.altKey && /^Digit[1-4]$/.test(e.code)) { e.preventDefault(); location.hash = ["#radio", "#history", "#settings", "#system"][+e.code.slice(5) - 1]; return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (location.hash !== "#radio" && location.hash) location.hash = "#radio"; return openCmd(); }
+  if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
+  const tg = e.target, typing = tg.closest("input, textarea, select, [contenteditable]");
+  if (typing || $("#radio").hidden) return;
+  if (tg.classList?.contains("knob") && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter"].includes(e.key)) return; // knobs handle their own
+  const k = e.key, stepMode = s => { const n = ctlModes().length; modeIdx = (modeIdx + s + n) % n; vm === "mem" ? (renderLeds(), lcd()) : modeChanged(); };
+  let done = true;
+  if (k === "ArrowRight" || k === "]") chStep(1);
+  else if (k === "ArrowLeft" || k === "[") chStep(-1);
+  else if (k === "ArrowUp") stepMode(1);
+  else if (k === "ArrowDown") stepMode(-1);
+  else if (k === "Enter") doLink();
+  else if (k === "u" || k === "U" || k === "Backspace") doUnlink();
+  else if (k === "V") openView();
+  else if (k === "v") setVM();
+  else if (k === "o") $("#b-mod").click();
+  else if (k === "c") $("#b-cwid").click();
+  else if (k === "f") fullMap();
+  else if (k === "r") { if (Date.now() - rArm < 1500) { rArm = 0; modemReset(true); } else { rArm = Date.now(); toast(t("rst_again_key")); } }
+  else if (k === "/" || k === ":") openCmd();
+  else if (k === "?") showKeys();
+  else if (k === "h") pane("heard"); else if (k === "b") pane("bm"); else if (k === "p") pane("cp");
+  else if (/^[0-9]$/.test(k)) { // channel number: 1-9, or two digits typed quickly
+    numBuf = (numBuf + k).slice(-2); clearTimeout(numTimer); numTimer = setTimeout(() => numBuf = "", 900);
+    const i = +numBuf - 1;
+    if (cp[i]) { if (vm !== "mem") { vm = "mem"; localStorage.qrvVM = vm; } cpIdx = i; cpStep(0); }
+  } else done = false;
+  if (done) e.preventDefault();
+});
+
+// ---------- touch: swipe the LCD to tune ----------
+(() => {
+  let x0 = 0, y0 = 0, on = false;
+  const L = $("#lcd");
+  L.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse") { x0 = e.clientX; y0 = e.clientY; on = true; } });
+  L.addEventListener("pointerup", e => {
+    if (!on) return; on = false;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) chStep(dx < 0 ? 1 : -1);
+    else if (Math.abs(dy) > 36) { const n = ctlModes().length; modeIdx = (modeIdx + (dy < 0 ? 1 : -1) + n) % n; vm === "mem" ? (renderLeds(), lcd()) : modeChanged(); }
+  });
+  L.style.touchAction = "pan-y pinch-zoom";
+})();
+
+// ---------- thumb pad ----------
+$("#pad").onclick = $("#padmore").onclick = e => {
+  const b = e.target.closest("[data-pad]"); if (!b) return;
+  press("[data-pad='" + b.dataset.pad + "']");
+  const n = ctlModes().length;
+  ({
+    mode: () => { modeIdx = (modeIdx + 1) % n; vm === "mem" ? (renderLeds(), lcd(), toast(chMode())) : modeChanged(); },
+    prev: () => chStep(-1), next: () => chStep(1), link: () => doLink(), unlink: () => doUnlink(),
+    cmd: () => openCmd(), more: () => { $("#padmore").hidden = !$("#padmore").hidden; },
+    vm: () => setVM(), mod: () => $("#b-mod").click(), cw: () => $("#b-cwid").click(), rst: () => modemReset(),
+    map: () => fullMap(), view: () => openView(), help: () => showKeys(),
+  })[b.dataset.pad]?.();
+};
+
+// ---------- view settings ----------
+function view() { try { return Object.assign({density: "auto", map: "on", meters: "on", mems: "auto"}, JSON.parse(localStorage.qrvView || "{}")); } catch (e) { return {density: "auto", map: "on", meters: "on", mems: "auto"}; } }
+function applyView() {
+  const v = view(), b = document.body.classList;
+  b.toggle("dense", v.density === "compact"); b.toggle("roomy", v.density === "normal");
+  b.toggle("nomap", v.map === "off"); b.toggle("nometers", v.meters === "off");
+  b.toggle("nomems", v.mems === "off"); b.toggle("showmems", v.mems === "on");
+  setTimeout(() => QRVMap.refit(), 60);
+}
+function openView() {
+  const f = $("#f-view"), v = view();
+  for (const k of ["density", "map", "meters", "mems"]) f[k].value = v[k];
+  $("#viewdlg").showModal();
+}
+$("#f-view").addEventListener("submit", () => {
+  const f = $("#f-view");
+  localStorage.qrvView = JSON.stringify({density: f.density.value, map: f.map.value, meters: f.meters.value, mems: f.mems.value});
+  applyView();
+});
+$("#b-view").onclick = openView;
+applyView(); measure(); loadCP(); QRVMap.watch?.();
+setInterval(renderCP, 15000);

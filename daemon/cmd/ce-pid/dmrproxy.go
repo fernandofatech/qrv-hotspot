@@ -33,6 +33,9 @@ type dmrProxy struct {
 	injectOn [3]bool      // a stream is playing on this slot
 	lastPlay time.Time    // end of the last announcement (to hide it from the history)
 	abort    [3]bool
+	rssi     int              // dBm of the last radio burst that carried it (55-byte DMRD)
+	ber      float64          // BER byte of that burst
+	sigAt    time.Time        // when it arrived
 	OnNet    func(pkt []byte) // every DMRD from DMRGateway (for the cross-mode tap), may be nil
 }
 
@@ -88,6 +91,9 @@ func (p *dmrProxy) pump(in, out *net.UDPConn, to *net.UDPAddr, fromNet bool) {
 				}
 			} else {
 				p.lastRF[s] = time.Now()
+				if len(pkt) >= 55 && pkt[54] != 0 { // MMDVM-Host appends BER (53) and RSSI (54, -dBm)
+					p.rssi, p.ber, p.sigAt = -int(pkt[54]), float64(pkt[53]), time.Now()
+				}
 			}
 			p.mu.Unlock()
 			if fromNet && p.OnNet != nil {
@@ -147,4 +153,11 @@ func (p *dmrProxy) Playing() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.injectOn[1] || p.injectOn[2] || time.Since(p.lastPlay) < 3*time.Second
+}
+
+// signal returns the last RSSI (dBm) and BER the radio side reported, and when.
+func (p *dmrProxy) signal() (int, float64, time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.rssi, p.ber, p.sigAt
 }

@@ -89,11 +89,12 @@ const QRVMap = (() => {
     const k = Math.min(w / bw, h / bh), cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
     return [cx - w / 2 / k, cy - h / 2 / k, w / k, h / k];
   }
-  function world() {
-    const [w0, h0] = size(), a = Math.max(.3, w0 / Math.max(1, h0));
-    let h = 640, w = Math.max(h * a, 1400); h = w / a;
-    const cx = me ? me.lon * S : -200;
-    return [cx - w / 2, -40 - h / 2, w, h];
+  function world() { // the inhabited band, 80N..58S, filling the panel; longitudes crop around our station
+    const [w0, h0] = size(), a = Math.max(.3, w0 / Math.max(1, h0)), top = -80 * S, bot = 58 * S;
+    let h = bot - top, w = h * a;
+    if (w > 360 * S) { w = 360 * S; h = w / a; }
+    const cx = me ? me.lon * S : -200, cy = (top + bot) / 2 + (me && h < bot - top ? Math.max(-1, Math.min(1, -me.lat / 40)) * (bot - top - h) / 2 : 0);
+    return [cx - w / 2, cy - h / 2, w, h];
   }
   function goTo(vb) {
     if (!vb.every(isFinite)) return;
@@ -240,5 +241,6 @@ const QRVMap = (() => {
       seen(d.heard);
     },
     refit() { goTo(lastBox ? fit(lastBox) : world()); },
+    watch() { let tm = 0; new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(() => goTo(lastBox ? fit(lastBox) : world()), 150); }).observe(svg); },
   };
 })();
