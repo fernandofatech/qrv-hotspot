@@ -50,6 +50,8 @@ function askPassword() {
     d.returnValue = ""; d.showModal();
   });
 }
+$("#login-cancel").onclick = () => $("#login").close("cancel");
+$("#f-login").addEventListener("submit", () => { $("#login").returnValue = "ok"; });
 const saveAuth = a => { auth = a; if (a) localStorage.qrvAuth = a; else localStorage.removeItem("qrvAuth"); };
 async function authed(path, opts = {}) {
   const hdr = () => Object.assign({}, opts.headers, {"X-QRV": "1"}, auth ? {Authorization: "Basic " + auth} : {});
