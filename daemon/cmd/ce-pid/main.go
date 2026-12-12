@@ -12,12 +12,14 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -168,6 +170,10 @@ func (g *gwTable) link(mode string, payload []byte) {
 	if st == "idle" {
 		target = ""
 	}
+	// D-Star announces "linking" when it starts trying; the link is up only with reason "established".
+	if mode == "D-Star" && l.Action == "linking" && l.Reason != "established" {
+		st = "connecting"
+	}
 	g.mu.Lock()
 	if g.m == nil {
 		g.m = map[string]gwStatus{}
@@ -247,6 +253,9 @@ func main() {
 	a.refl = &catalog.Reflectors{DataDir: *data}
 	a.store = state.New(filepath.Join(*data, "history"), a.ids.Lookup)
 	a.net.set("connecting", "")
+	if *logDir != "" {
+		a.recoverDMR(*logDir)
+	}
 
 	go func() {
 		a.ids.Load()
@@ -302,17 +311,7 @@ func (a *app) onMQTT(topic string, payload []byte) {
 			a.gws.see(mode, line)
 		}
 		if src == "dmr-gateway" {
-			l := strings.ToLower(line)
-			switch {
-			case strings.Contains(l, "logged into the master successfully"):
-				a.net.set("ok", line)
-			case strings.Contains(l, "login to the master has failed"),
-				strings.Contains(l, "connection to the master has timed out"),
-				strings.Contains(l, "master is closing down"):
-				a.net.set("failed", line)
-			case strings.Contains(l, "opening dmr network"):
-				a.net.set("connecting", line)
-			}
+			a.dmrLine(line)
 		}
 	}
 }
@@ -352,6 +351,42 @@ func (a *app) modeStatus(cfg config.Settings) []map[string]any {
 			"link": state, "detail": g.Line, "since": g.At, "target": tg, "active": snap.Mode == mode || onAir})
 	}
 	return out
+}
+
+func (a *app) dmrLine(line string) {
+	l := strings.ToLower(line)
+	switch {
+	case strings.Contains(l, "logged into the master successfully"):
+		a.net.set("ok", line)
+	case strings.Contains(l, "login to the master has failed"),
+		strings.Contains(l, "connection to the master has timed out"),
+		strings.Contains(l, "master is closing down"):
+		a.net.set("failed", line)
+	case strings.Contains(l, "opening dmr network"):
+		a.net.set("connecting", line)
+	}
+}
+
+// recoverDMR reads the tail of the newest DMRGateway log so a restart of ce-pid alone (the gateway
+// keeps its login) does not show the network as "connecting" until the next login.
+func (a *app) recoverDMR(dir string) {
+	files, _ := filepath.Glob(filepath.Join(dir, "DMRGateway-*.log"))
+	if len(files) == 0 {
+		return
+	}
+	sort.Strings(files)
+	f, err := os.Open(files[len(files)-1])
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() > 256<<10 {
+		f.Seek(st.Size()-256<<10, 0)
+	}
+	b, _ := io.ReadAll(f)
+	for _, line := range strings.Split(string(b), "\n") {
+		a.dmrLine(line)
+	}
 }
 
 func (a *app) shortStatus() string {

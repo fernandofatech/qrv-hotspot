@@ -119,7 +119,21 @@ func (r *Reflectors) Load() {
 			if id == "" || id == "<nil>" {
 				continue
 			}
-			out = append(out, Ref{ID: id, Name: str(h["name"]), Country: str(h["country"]), Desc: str(h["description"])})
+			name := str(h["name"])
+			if s.mode == "ysf" {
+				// YSFGateway names a reflector "<country>-<name>" (or "XX-<name>") cut to 16
+				// characters, and the Startup key is matched against that.
+				prefix := str(h["country"]) + "-"
+				if b, _ := h["use_xx_prefix"].(bool); b {
+					prefix = "XX-"
+				}
+				name = prefix + name
+				if len(name) > 16 {
+					name = name[:16]
+				}
+				name = strings.TrimRight(name, " ")
+			}
+			out = append(out, Ref{ID: id, Name: name, Country: str(h["country"]), Desc: str(h["description"])})
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 		lists[s.mode] = out
