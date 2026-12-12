@@ -73,7 +73,9 @@ type Store struct {
 const heardMax = 200
 
 func New(dir string, lookup Lookup) *Store {
-	s := &Store{Mode: "unknown", Active: map[string]*Call{}, dir: dir, lookup: lookup,
+	// The modem is assumed fine: MMDVM-Host announces it only when it starts, and a restart of
+	// ce-pid alone must not show it as down. Mode "error" is what marks it bad.
+	s := &Store{Mode: "unknown", ModemOK: true, Active: map[string]*Call{}, dir: dir, lookup: lookup,
 		listeners: map[chan []byte]bool{}}
 	s.resetToday(time.Now())
 	if dir != "" {
@@ -124,7 +126,15 @@ func (s *Store) Handle(payload []byte) {
 		case "MMDVM":
 			if m := str(ev["mode"]); m != "" {
 				s.Mode = m
+				s.ModemOK = m != "error"
 				changed = true
+				// MMDVM-Host goes idle only after the end of every call (hang time), and is idle
+				// right after a restart: anything still open lost its end message.
+				if m == "idle" || m == "lockout" || m == "error" {
+					s.closeAll("lost", "")
+				} else {
+					s.closeAll("lost", m)
+				}
 			}
 		case "Modem":
 			s.ModemOK = true
@@ -158,6 +168,40 @@ func (s *Store) pageEvent(ev map[string]any) bool {
 		SrcID: str(ev["ric"]), Callsign: "RIC " + str(ev["ric"]), Name: str(ev["message"]), Dst: "page", Result: "end"}
 	s.finish(c)
 	return true
+}
+
+// closeAll ends the open calls whose mode is not keep (all when keep is empty).
+func (s *Store) closeAll(result, keep string) {
+	now := time.Now()
+	for k, c := range s.Active {
+		if keep != "" && c.Mode == keep {
+			continue
+		}
+		delete(s.Active, k)
+		c.Active, c.End, c.Result = false, now, result
+		c.Duration = now.Sub(c.Start).Seconds()
+		s.finish(*c)
+	}
+}
+
+// Sweep closes calls open for longer than max (an end message lost while MMDVM-Host was busy).
+func (s *Store) Sweep(max time.Duration) {
+	s.mu.Lock()
+	changed := false
+	now := time.Now()
+	for k, c := range s.Active {
+		if now.Sub(c.Start) > max {
+			delete(s.Active, k)
+			c.Active, c.End, c.Result = false, now, "timeout"
+			c.Duration = now.Sub(c.Start).Seconds()
+			s.finish(*c)
+			changed = true
+		}
+	}
+	s.mu.Unlock()
+	if changed {
+		s.broadcast()
+	}
 }
 
 func keyOf(mode string, slot int) string { return fmt.Sprintf("%s/%d", mode, slot) }

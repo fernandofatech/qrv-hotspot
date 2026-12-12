@@ -1,6 +1,9 @@
 package state
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestCallLifecycle(t *testing.T) {
 	s := New("", func(id string) (string, string, string) {
@@ -36,5 +39,17 @@ func TestKerchunkIgnored(t *testing.T) {
 	s.Handle([]byte(`{"DMR":{"slot":2,"source":"network","action":"end","duration":0.2}}`))
 	if len(s.Snapshot(5).Heard) != 0 {
 		t.Fatal("kerchunk should not be listed")
+	}
+}
+
+func TestOrphanClosedOnIdle(t *testing.T) {
+	s := New(t.TempDir(), nil)
+	s.Handle([]byte(`{"MMDVM":{"mode":"D-Star"}}`))
+	s.Handle([]byte(`{"D-Star":{"action":"start","source":"network","src_callsign":"PU2TQF","dst_callsign":"CQCQCQ"}}`))
+	time.Sleep(600 * time.Millisecond)
+	s.Handle([]byte(`{"MMDVM":{"mode":"idle"}}`)) // MMDVM-Host restarted, no "end"
+	snap := s.Snapshot(5)
+	if len(snap.Active) != 0 || len(snap.Heard) != 1 || snap.Heard[0].Result != "lost" {
+		t.Fatalf("orphan not closed: %+v", snap)
 	}
 }

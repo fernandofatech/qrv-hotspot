@@ -258,6 +258,11 @@ func main() {
 	}
 
 	go func() {
+		for range time.Tick(30 * time.Second) {
+			a.store.Sweep(time.Duration(cfg.Get().Timeout+60) * time.Second)
+		}
+	}()
+	go func() {
 		a.ids.Load()
 		a.cat.Load()
 		a.refl.Load()
