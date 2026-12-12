@@ -25,6 +25,7 @@ import (
 
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/catalog"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/config"
+	"github.com/fernandofatech/qrv-hotspot/daemon/internal/logfile"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/mqtt"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/screen"
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/state"
@@ -85,6 +86,7 @@ type app struct {
 	cat     *catalog.Catalog
 	mq      *mqtt.Client
 	logs    logRing
+	files   *logfile.Writer
 	net     netStatus
 	etcDir  string
 	dataDir string
@@ -96,6 +98,7 @@ func main() {
 	etc := flag.String("etc", "/etc/ce-pi", "configuration directory")
 	data := flag.String("data", "/var/lib/ce-pi", "data directory")
 	broker := flag.String("mqtt", "127.0.0.1:1883", "MQTT broker")
+	logDir := flag.String("logdir", "/var/log/qrv", "daily MMDVM-*.log / DMRGateway-*.log files (empty = none)")
 	render := flag.Bool("render", false, "write the .ini files from the settings and exit")
 	imp := flag.String("import", "", "import an existing MMDVMHost,DMRGateway ini pair into the settings and exit")
 	flag.Parse()
@@ -133,6 +136,7 @@ func main() {
 	}
 
 	a := &app{cfg: cfg, etcDir: *etc, dataDir: *data, authF: filepath.Join(*etc, "admin.pass")}
+	a.files = &logfile.Writer{Dir: *logDir}
 	a.ids = &system.IDs{Path: filepath.Join(*data, "DMRIds.dat"), CSV: filepath.Join(*data, "radioid-users.csv")}
 	a.cat = &catalog.Catalog{Path: filepath.Join(*data, "DMR_Hosts.txt")}
 	a.store = state.New(filepath.Join(*data, "history"), a.ids.Lookup)
@@ -176,6 +180,7 @@ func (a *app) onMQTT(topic string, payload []byte) {
 	case strings.HasSuffix(topic, "/log"), strings.HasSuffix(topic, "/response"):
 		line := strings.TrimSpace(string(payload))
 		a.logs.add(src + ": " + line)
+		a.files.Write(src, line)
 		if src == "dmr-gateway" {
 			l := strings.ToLower(line)
 			switch {

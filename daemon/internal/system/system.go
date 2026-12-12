@@ -131,7 +131,7 @@ func (d *IDs) Count() int {
 func (d *IDs) Load() error {
 	f, err := os.Open(d.CSV)
 	if err != nil {
-		return err
+		return d.loadDat()
 	}
 	defer f.Close()
 	r := csv.NewReader(bufio.NewReaderSize(f, 1<<16))
@@ -213,4 +213,31 @@ func (d *IDs) Refresh(maxAge time.Duration) error {
 		return err
 	}
 	return d.Load()
+}
+
+// loadDat reads an existing DMRIds.dat (id TAB callsign TAB name) so names show before the first
+// RadioID download finishes, e.g. right after moving from another hotspot image.
+func (d *IDs) loadDat() error {
+	f, err := os.Open(d.Path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	m := make(map[string][3]string, 300000)
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		p := strings.Split(sc.Text(), "\t")
+		if len(p) < 2 || p[0] == "" || p[0][0] < '0' || p[0][0] > '9' {
+			continue
+		}
+		name := ""
+		if len(p) > 2 {
+			name = strings.TrimSpace(p[2])
+		}
+		m[p[0]] = [3]string{strings.TrimSpace(p[1]), name, ""}
+	}
+	d.mu.Lock()
+	d.m = m
+	d.mu.Unlock()
+	return sc.Err()
 }
