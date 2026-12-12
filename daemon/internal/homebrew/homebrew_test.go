@@ -14,7 +14,7 @@ func TestRPTCLength(t *testing.T) {
 	if len(b) != 302 {
 		t.Fatalf("RPTC is %d bytes", len(b))
 	}
-	if !bytes.Contains(b, []byte("431150000431150000")) || !bytes.Contains(b, []byte("-23.6730-046.5302")) {
+	if !bytes.Contains(b, []byte("431150000431150000")) || !bytes.Contains(b, []byte("-23.6730-46.53020")) {
 		t.Fatalf("fields: %q", b[:60])
 	}
 }

@@ -77,8 +77,9 @@ func RPTC(cfg Config) []byte {
 	}
 	b = append(b, pad(fmt.Sprintf("%02d", pw), 2)...)
 	b = append(b, pad(fmt.Sprintf("%02d", cfg.ColorCode), 2)...)
-	b = append(b, pad(fmt.Sprintf("%08.4f", cfg.Lat), 8)...)
-	b = append(b, pad(fmt.Sprintf("%09.4f", cfg.Lon), 9)...)
+	// like the reference peers: "%f" cut to the field width (-23.6730, -46.53020)
+	b = append(b, pad(fmt.Sprintf("%f", cfg.Lat), 8)...)
+	b = append(b, pad(fmt.Sprintf("%f", cfg.Lon), 9)...)
 	b = append(b, pad(fmt.Sprintf("%03d", cfg.Height), 3)...)
 	b = append(b, pad(cfg.Location, 20)...)
 	b = append(b, pad(cfg.Description, 19)...)

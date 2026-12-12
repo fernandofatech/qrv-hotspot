@@ -1,0 +1,3 @@
+*.ambe binary
+*.indx text eol=lf
+*.dmrd binary

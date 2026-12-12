@@ -108,8 +108,10 @@ func (n *announcer) onEnd(c state.Call) {
 	}
 	pkts = append(pkts, tx.Terminator()...)
 	time.Sleep(700 * time.Millisecond) // let MMDVM-Host close the call it just heard
-	if n.proxy.Play(slot, pkts, 600*time.Millisecond) {
+	if n.proxy.Play(slot, pkts, 1500*time.Millisecond) {
 		log.Printf("announce: %s on TS%d (%d frames)", c.Callsign, slot, len(frames))
+	} else {
+		log.Printf("announce: %s skipped or cut, the slot was busy", c.Callsign)
 	}
 }
 

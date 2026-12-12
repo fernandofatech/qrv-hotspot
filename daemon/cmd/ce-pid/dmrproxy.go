@@ -31,6 +31,7 @@ type dmrProxy struct {
 	lastNet  [3]time.Time // per slot, last DMRD from the network side
 	lastRF   [3]time.Time // per slot, last DMRD from the radio side
 	injectOn [3]bool      // a stream is playing on this slot
+	lastPlay time.Time    // end of the last announcement (to hide it from the history)
 	abort    [3]bool
 	OnNet    func(pkt []byte) // every DMRD from DMRGateway (for the cross-mode tap), may be nil
 }
@@ -118,7 +119,7 @@ func (p *dmrProxy) Play(slot int, pkts [][]byte, quiet time.Duration) bool {
 	p.mu.Lock()
 	p.injectOn[slot], p.abort[slot] = true, false
 	p.mu.Unlock()
-	defer func() { p.mu.Lock(); p.injectOn[slot] = false; p.mu.Unlock() }()
+	defer func() { p.mu.Lock(); p.injectOn[slot], p.lastPlay = false, time.Now(); p.mu.Unlock() }()
 	t := time.NewTicker(60 * time.Millisecond)
 	defer t.Stop()
 	for _, pkt := range pkts {
@@ -126,10 +127,24 @@ func (p *dmrProxy) Play(slot int, pkts [][]byte, quiet time.Duration) bool {
 		ab := p.abort[slot]
 		p.mu.Unlock()
 		if ab {
+			// close our stream cleanly so MMDVM-Host does not wait for a lost one
+			if term := pkts[len(pkts)-1]; len(term) > 15 && term[15]&0x30 == 0x20 {
+				p.host.WriteToUDP(term, p.hostAddr)
+			}
 			return false
 		}
 		p.host.WriteToUDP(pkt, p.hostAddr) // MMDVM-Host accepts packets only from its GatewayPort (62033)
 		<-t.C
 	}
 	return true
+}
+
+// Playing reports whether an announcement is on the air or ended in the last 3 s.
+func (p *dmrProxy) Playing() bool {
+	if p == nil {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.injectOn[1] || p.injectOn[2] || time.Since(p.lastPlay) < 3*time.Second
 }

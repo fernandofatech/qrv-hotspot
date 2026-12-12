@@ -11,6 +11,7 @@ import (
 	"math/rand"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -96,7 +97,9 @@ func (a *app) startCrossMode(stop chan struct{}) (*crossMode, error) {
 		Master: fmt.Sprintf("%s:%d", n.Address, n.Port), Password: n.Password, ID: uint32(s.BridgeID()),
 		Callsign: s.Callsign, RXHz: s.RXFreq, TXHz: s.TXFreq, PowerW: s.Power, ColorCode: s.ColorCode,
 		Lat: s.Latitude, Lon: s.Longitude, Height: s.Height, Location: s.Location,
-		Description: "QRV C4FM bridge", URL: s.URL, Software: "QRV-ce-pid " + version, Package: "QRV cross-mode",
+		Description: "QRV C4FM bridge", URL: s.URL, // BrandMeister answers MSTNAK unless the software id is a numeric date and the package id
+		// starts with "MMDVM" (tested against the master, 12/2026).
+		Software: "20261212", Package: "MMDVM_QRV",
 	}, OnDMR: x.fromBM, Log: func(f string, v ...any) { x.note("BrandMeister "+f, v...) }}
 	go x.bm.Run(stop)
 	go x.readYSF()
@@ -138,7 +141,12 @@ func (x *crossMode) pace(stop chan struct{}, q chan []byte, every time.Duration,
 func (x *crossMode) watch(stop chan struct{}) {
 	t := time.NewTicker(250 * time.Millisecond)
 	defer t.Stop()
+	static := false
 	for {
+		if !static && x.bm.Ready() && x.a.cfg.Get().BMAPIKey != "" {
+			static = true
+			go x.ensureStatic()
+		}
 		select {
 		case <-stop:
 			return
@@ -153,6 +161,25 @@ func (x *crossMode) watch(stop chan struct{}) {
 		}
 		x.mu.Unlock()
 	}
+}
+
+// ensureStatic makes the bridge's talkgroup static on its BrandMeister device, so the TG reaches
+// the C4FM side even when nobody keyed it up from the Yaesu.
+func (x *crossMode) ensureStatic() {
+	time.Sleep(20 * time.Second) // the master needs a moment before the API knows the new device
+	s := x.a.cfg.Get()
+	id, tg := s.BridgeID(), s.CrossMode.TG
+	b, code, err := x.a.bmCall("GET", fmt.Sprintf("/device/%d/profile", id), nil)
+	if err == nil && code == 200 && strings.Contains(string(b), fmt.Sprintf(`"talkgroup":%d,`, tg)) ||
+		strings.Contains(string(b), fmt.Sprintf(`"talkgroup":"%d"`, tg)) {
+		return
+	}
+	_, code, err = x.a.bmCall("POST", fmt.Sprintf("/device/%d/talkgroup", id), map[string]int{"slot": 0, "group": tg})
+	if err != nil || code >= 300 {
+		x.note("static TG %d on %d failed: %v HTTP %d", tg, id, err, code)
+		return
+	}
+	x.note("static TG %d on device %d", tg, id)
 }
 
 func (x *crossMode) readYSF() {

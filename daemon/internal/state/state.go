@@ -74,6 +74,8 @@ type Store struct {
 	// OnStart and OnEnd see every voice call (kerchunks excluded from OnEnd). They run in their own
 	// goroutine, so they may block (Telegram, BrandMeister API).
 	OnStart, OnEnd func(Call)
+	// Ignore hides calls the hotspot made itself (voice announcements) from history and hooks.
+	Ignore func(Call) bool
 }
 
 const heardMax = 200
@@ -246,6 +248,9 @@ func (s *Store) voiceEvent(cat string, ev map[string]any) bool {
 			if cs, name, city, region, country := s.lookup(c.SrcID); cs != "" {
 				c.Callsign, c.Name, c.City, c.State, c.Country = cs, name, city, region, country
 			}
+		}
+		if s.Ignore != nil && s.Ignore(*c) {
+			return false
 		}
 		s.Active[key] = c
 		if s.OnStart != nil {

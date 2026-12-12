@@ -582,21 +582,10 @@ func (a *app) routes() http.Handler {
 			return
 		}
 		s = config.MergeSecrets(s, a.cfg.Get())
-		if err := a.cfg.Save(s); err != nil {
+		changed, restartErr, err := a.applySettings(s)
+		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return
-		}
-		changed, err := config.Write(s, a.etcDir, a.dataDir)
-		if err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		restartErr := ""
-		if len(changed) > 0 {
-			a.net.set("connecting", "")
-			if err := system.Apply(config.GatewayUnits(s)); err != nil {
-				restartErr = err.Error()
-			}
 		}
 		writeJSON(w, map[string]any{"saved": true, "changed": changed, "restart_error": restartErr})
 	}))
