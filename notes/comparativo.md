@@ -19,13 +19,13 @@ Só ideias (sem licença ou fechados): Pi-Star_DV_Dash, WPSD, Pi-Star MCP, iu2na
 ## Checklist de recursos (✅ já no QRV, ⏳ falta)
 
 - ✅ Push por SSE; ✅ last heard com BER/duração/nome; ✅ i18n; ✅ PWA escura; ✅ escrita atômica do ini; ✅ senha mascarada e preservada; ✅ OLED pelo nosso driver; ✅ broker em localhost; ✅ importação da config existente; ✅ troca reversível (`qrv on/off`)
-- ⏳ Pílulas de modo (existe / rede / ativo); ⏳ rollback automático se o serviço não subir após salvar; ⏳ trocar senha obrigatória no primeiro uso + HTTPS no admin
+- ⏳ Pílulas de modo (existe / rede / ativo); ✅ rollback automático se o núcleo não subir após salvar; ⏳ trocar senha obrigatória no primeiro uso + HTTPS no admin
 - ⏳ Gestão de TGs do BrandMeister pela API (estáticos/dinâmicos); ⏳ prévia das regras do DMRGateway; ⏳ teste de jitter
 - ⏳ Assistente de primeira configuração; ⏳ AP de setup + `qrv-config.txt` na partição de boot; ⏳ várias redes Wi-Fi
 - ⏳ Backup exportar/importar (aceitar zip do Pi-Star); ⏳ modo especialista (ini cru)
 - ⏳ Filtro "só problemas" nos logs; ⏳ última linha de erro por serviço; ⏳ reinício com orçamento
-- ⏳ APRS/GPS, DAPNET/POCSAG, YSF/P25/NXDN/M17
-- ⏳ Gravar firmware do modem com log ao vivo e confirmação do modelo
+- ✅ APRS, DAPNET/POCSAG, YSF/P25/NXDN, M17 (v1.0.0)
+- ✅ Gravar firmware do modem com log ao vivo e confirmação do modelo
 - ⏳ Imagem própria: A/B ou apt assinado, logs em tmpfs, `/data`, NTP antes de TLS
 - ⏳ MQTT discovery do Home Assistant; ⏳ CLI `qrv --json`; ⏳ `/kiosk`
 
