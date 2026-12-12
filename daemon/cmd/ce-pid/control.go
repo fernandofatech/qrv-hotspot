@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fernandofatech/qrv-hotspot/daemon/internal/config"
@@ -375,6 +376,10 @@ func (a *app) applySettings(s config.Settings) (changed []string, restartErr str
 			restartErr = e.Error()
 		}
 	}
+	// A different radio core (M17 on/off): if it keeps failing, go back to the old settings.
+	if config.CoreBinary(old) != config.CoreBinary(s) && !coreRevert.Load() {
+		go a.watchCore(old, s)
+	}
 	// The DMR proxy and the cross-mode bridge start with ce-pid: restart it when they change.
 	if old.DMRProxy() != s.DMRProxy() || old.CrossMode != s.CrossMode ||
 		(s.CrossMode.Enabled && (old.ColorCode != s.ColorCode || old.DMRID != s.DMRID)) {
@@ -387,6 +392,23 @@ func (a *app) applySettings(s config.Settings) (changed []string, restartErr str
 	}
 	return changed, restartErr, nil
 }
+
+// watchCore reverts to the previous settings when the new radio core does not stay up (for example
+// a modem that refuses its configuration): systemd restarting it 3 times in 60 s.
+func (a *app) watchCore(old, now config.Settings) {
+	start := system.Restarts("ce-mmdvmhost")
+	time.Sleep(60 * time.Second)
+	if n := system.Restarts("ce-mmdvmhost") - start; n >= 3 && config.CoreBinary(a.cfg.Get()) == config.CoreBinary(now) {
+		msg := fmt.Sprintf("qrv: %s restarted %d times in 60 s, going back to the previous settings", config.CoreBinary(now), n)
+		log.Print(msg)
+		a.logs.add(msg)
+		coreRevert.Store(true) // no watch on the way back
+		a.applySettings(old)
+		coreRevert.Store(false)
+	}
+}
+
+var coreRevert atomic.Bool
 
 // ---------- diagnostics ----------
 
@@ -487,6 +509,7 @@ func (a *app) controlRoutes(mux *http.ServeMux) {
 		}
 		return true
 	}
+	a.modemFWRoutes(mux, readJSON)
 
 	mux.HandleFunc("GET /api/live", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, a.liveFeed()) })
 
@@ -558,6 +581,19 @@ func (a *app) controlRoutes(mux *http.ServeMux) {
 				}
 				cmd = "link xlx " + strings.Join(f, " ")
 			}
+		case "M17":
+			target := t
+			if req.Action == "unlink" {
+				target = ""
+			}
+			sent, err := m17Link(target)
+			if err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
+			a.logs.add("qrv: m17-gateway <- " + sent)
+			writeJSON(w, map[string]any{"ok": true, "sent": sent})
+			return
 		case "DMR-NET": // switch DMRGateway networks on and off without a restart
 			program = "dmr-gateway"
 			n, err := strconv.Atoi(t)

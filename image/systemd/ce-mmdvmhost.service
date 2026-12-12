@@ -5,7 +5,10 @@ Wants=network-online.target mosquitto.service
 
 [Service]
 ExecStartPre=/bin/mkdir -p /var/lib/ce-pi/log
-ExecStart=/opt/ce-pi/bin/MMDVM-Host /etc/ce-pi/mmdvmhost.ini
+# core.env (written by ce-pid) picks the M17 build of the core while M17 is on.
+Environment=CORE=/opt/ce-pi/bin/MMDVM-Host
+EnvironmentFile=-/etc/ce-pi/core.env
+ExecStart=/bin/sh -c 'exec "$CORE" /etc/ce-pi/mmdvmhost.ini'
 Restart=always
 RestartSec=5
 

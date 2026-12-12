@@ -179,6 +179,9 @@ var dstarRefRe = regexp.MustCompile(`^(REF|XRF|DCS|XLX)[0-9A-Z]{3} ?[A-Z]$`)
 // ShareDir holds read-only data shipped with the gateways (FCS rooms, D-Star audio).
 var ShareDir = "/opt/ce-pi/share"
 
+// LogDir is where ce-pid keeps the daily logs; M17Gateway writes its own file there.
+var LogDir = "/var/log/qrv"
+
 // Validate refuses values that would make MMDVM-Host refuse to start or transmit out of band.
 func (s *Settings) Validate() error {
 	s.Callsign = strings.ToUpper(strings.TrimSpace(s.Callsign))
@@ -226,6 +229,17 @@ func (s *Settings) Validate() error {
 		f := m.POCSAG.Frequency
 		if !(f >= 144000000 && f <= 148000000) && !(f >= 420000000 && f <= 475000000) {
 			return errors.New("POCSAG: frequency outside the modem bands")
+		}
+	}
+	if m.M17.Enabled {
+		if m.M17.CAN < 0 || m.M17.CAN > 15 {
+			return errors.New("M17: CAN 0 to 15")
+		}
+		if r := strings.TrimSpace(m.M17.Reflector); r != "" && M17Startup(r) == "" {
+			return errors.New("M17: reflector like M17-M17 C")
+		}
+		if len(s.Callsign) > 9 {
+			return errors.New("M17: callsign up to 9 characters")
 		}
 	}
 	if (m.P25.Enabled || m.NXDN.Enabled || m.YSF.Enabled) && s.DMRID == 0 {
@@ -348,6 +362,20 @@ func MMDVMHostINI(s Settings, dataDir string) string {
 	w.kv("RFModeHang", s.rfHang())
 	w.kv("NetModeHang", s.netHang())
 	w.kv("Daemon", 0)
+	if CoreBinary(s) == "MMDVM-Host-M17" {
+		// The 2025 core with M17 reads the frequencies from [Info]; the current one from [Modem].
+		w.comment("for MMDVM-Host-M17 (2025 build): frequencies are read here")
+		w.sec("Info")
+		w.kv("RXFrequency", s.RXFreq)
+		w.kv("TXFrequency", s.TXFreq)
+		w.kv("Power", s.Power)
+		w.kv("Latitude", s.Latitude)
+		w.kv("Longitude", s.Longitude)
+		w.kv("Height", s.Height)
+		w.kv("Location", oneLine(s.Location))
+		w.kv("Description", oneLine(s.Description))
+		w.kv("URL", s.URL)
+	}
 	w.sec("Log")
 	w.kv("MQTTLevel", 2)
 	w.kv("DisplayLevel", 0)
@@ -437,6 +465,11 @@ func MMDVMHostINI(s Settings, dataDir string) string {
 	w.kv("SelfOnly", s.selfOnly())
 	w.kv("RemoteGateway", 0)
 	w.kv("TXHang", 5)
+	w.sec("M17")
+	w.kv("Enable", b01(m.M17.Enabled))
+	w.kv("CAN", m.M17.CAN)
+	w.kv("SelfOnly", s.selfOnly())
+	w.kv("TXHang", 5)
 	pocsag := m.POCSAG.Enabled && m.POCSAG.AuthKey != ""
 	w.sec("POCSAG")
 	w.kv("Enable", b01(pocsag))
@@ -485,6 +518,7 @@ func MMDVMHostINI(s Settings, dataDir string) string {
 	net("System Fusion Network", m.YSF.Enabled, 3200, 4200)
 	net("P25 Network", m.P25.Enabled, 32010, 42020)
 	net("NXDN Network", m.NXDN.Enabled, 14021, 14020)
+	net("M17 Network", m.M17.Enabled, 17011, 17010)
 	net("POCSAG Network", pocsag, 3800, 4800)
 	w.sec("FM Network")
 	w.kv("Enable", 0)
@@ -612,6 +646,9 @@ func Write(s Settings, etcDir, dataDir string) ([]string, error) {
 		filepath.Join(etcDir, "dapnetgateway.ini"): DAPNETGatewayINI(s),
 		filepath.Join(etcDir, "aprsgateway.ini"):   APRSGatewayINI(s),
 		filepath.Join(etcDir, "dstargateway.ini"):  DStarGatewayINI(s, dataDir, ShareDir),
+		filepath.Join(etcDir, "m17gateway.ini"):    M17GatewayINI(s, dataDir, ShareDir, LogDir),
+		// which radio core ce-mmdvmhost.service runs: the M17 build only while M17 is on
+		filepath.Join(etcDir, "core.env"): "CORE=/opt/ce-pi/bin/" + CoreBinary(s) + "\n",
 	}
 	var changed []string
 	for p, body := range files {
@@ -628,6 +665,14 @@ func Write(s Settings, etcDir, dataDir string) ([]string, error) {
 		changed = append(changed, filepath.Base(p))
 	}
 	return changed, nil
+}
+
+// CoreBinary is the MMDVM-Host build for these settings.
+func CoreBinary(s Settings) string {
+	if s.Modes.M17.Enabled {
+		return "MMDVM-Host-M17"
+	}
+	return "MMDVM-Host"
 }
 
 // DMRProxy tells whether ce-pid sits between MMDVM-Host and DMRGateway.

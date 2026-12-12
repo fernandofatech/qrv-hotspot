@@ -1,0 +1,12 @@
+[Unit]
+Description=QRV Hotspot M17 reflectors (M17Gateway)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/ce-pi/bin/M17Gateway /etc/ce-pi/m17gateway.ini
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

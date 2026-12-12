@@ -1,0 +1,135 @@
+site_name: QRV Hotspot
+site_description: "Open-source digital voice hotspot for the Raspberry Pi with an MMDVM modem: DMR, D-Star, YSF, P25, NXDN, M17, POCSAG and APRS, a radio-style web panel, cross-mode C4FM to DMR and voice announcements."
+site_url: https://fernandofatech.github.io/qrv-hotspot/
+repo_url: https://github.com/fernandofatech/qrv-hotspot
+repo_name: qrv-hotspot
+edit_uri: edit/main/docs/
+copyright: >
+  QRV Hotspot &copy; 2026 PU2TQF and contributors &middot; GPL-2.0-or-later &middot;
+  from the community of the ESP32 MMDVM Hotspot Community Edition
+
+docs_dir: docs
+
+theme:
+  name: material
+  font:
+    text: Inter
+    code: JetBrains Mono
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-sunny, name: Light mode}
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle: {icon: material/weather-night, name: Dark mode}
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - content.tabs.link
+  icon:
+    repo: fontawesome/brands/github
+
+extra_css:
+  - assets/qrv.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed: {alternate_style: true}
+  - pymdownx.keys
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: folder
+      fallback_to_default: true
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          name: English
+          default: true
+          build: true
+        - locale: pt
+          name: Português
+          build: true
+          nav_translations: {Home: Início, Get started: Começar, Use it: Uso, Modes: Modos, Reference: Referência, Project: Projeto}
+        - locale: es
+          name: Español
+          build: true
+          nav_translations: {Home: Inicio, Get started: Empezar, Use it: Uso, Modes: Modos, Reference: Referencia, Project: Proyecto}
+
+nav:
+  - Home: index.md
+  - Get started:
+      - install.md
+      - first-setup.md
+      - switch.md
+      - update.md
+  - Use it:
+      - panel.md
+      - codeplug.md
+      - command-line.md
+      - brandmeister.md
+      - crossmode.md
+      - voice.md
+      - notifications.md
+      - modem-firmware.md
+      - display.md
+      - backup.md
+  - Modes:
+      - modes/index.md
+      - modes/dmr.md
+      - modes/dstar.md
+      - modes/ysf.md
+      - modes/p25-nxdn.md
+      - modes/m17.md
+      - modes/pocsag-aprs.md
+  - Reference:
+      - architecture.md
+      - api.md
+      - files.md
+      - troubleshooting.md
+      - faq.md
+  - Project:
+      - contributing.md
+      - changelog.md
+      - credits.md
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/fernandofatech/qrv-hotspot
+      name: Source code
+    - icon: material/tag-outline
+      link: https://github.com/fernandofatech/qrv-hotspot/releases
+      name: Releases
+    - icon: material/radio-handheld
+      link: https://hotspot.moretes.com/
+      name: ESP32 MMDVM Hotspot CE

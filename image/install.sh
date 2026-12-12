@@ -6,7 +6,7 @@ SRC=${1:-.}
 SHARE=${2:-$SRC/share}
 install -d /opt/ce-pi/bin /opt/ce-pi/share /etc/ce-pi /var/lib/ce-pi/log /var/lib/ce-pi/history
 for b in ce-pid MMDVM-Host DMRGateway dstargateway YSFGateway YSFParrot P25Gateway P25Parrot NXDNGateway \
-         NXDNParrot DAPNETGateway APRSGateway MMDVMCal; do
+         NXDNParrot DAPNETGateway APRSGateway MMDVMCal MMDVM-Host-M17 M17Gateway; do
   [ -f "$SRC/$b" ] && install -m 755 "$SRC/$b" /opt/ce-pi/bin/
 done
 # Read-only data of the gateways: FCS rooms (YSF) and the D-Star voice announcements.
@@ -14,7 +14,7 @@ done
 HERE=$(cd "$(dirname "$0")" && pwd)
 install -m 644 "$HERE"/systemd/*.service /etc/systemd/system/
 install -m 755 "$HERE/qrv" /usr/local/bin/qrv
-apt-get install -y -qq mosquitto mosquitto-clients libsamplerate0 >/dev/null
+apt-get install -y -qq mosquitto mosquitto-clients libsamplerate0 stm32flash >/dev/null
 printf 'listener 1883 127.0.0.1\nallow_anonymous true\n' > /etc/mosquitto/conf.d/qrv.conf
 systemctl daemon-reload
 # First run on a hotspot that already has an MMDVM configuration: bring its values over.

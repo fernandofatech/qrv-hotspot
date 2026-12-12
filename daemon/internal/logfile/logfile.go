@@ -25,7 +25,7 @@ type Writer struct {
 // Root names per MQTT source, matching the old file names.
 var roots = map[string]string{"mmdvm": "MMDVM", "dmr-gateway": "DMRGateway", "ysf-gateway": "YSFGateway",
 	"p25-gateway": "P25Gateway", "nxdn-gateway": "NXDNGateway", "dstar-gateway": "DStarGateway",
-	"dapnet-gateway": "DAPNETGateway", "aprs-gateway": "APRSGateway"}
+	"dapnet-gateway": "DAPNETGateway", "aprs-gateway": "APRSGateway", "m17-gateway": "M17Gateway"}
 
 func (w *Writer) Write(source, line string) {
 	if w == nil || w.Dir == "" {

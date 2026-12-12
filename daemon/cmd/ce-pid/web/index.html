@@ -183,7 +183,7 @@
       </div>
       <form class="cp-edit" id="cp-edit" hidden>
         <input name="name" maxlength="24" data-tp="cp_name" placeholder="NAME" class="upper">
-        <select name="mode"><option>DMR</option><option>XLX</option><option>D-Star</option><option>YSF</option><option>P25</option><option>NXDN</option></select>
+        <select name="mode"><option>DMR</option><option>XLX</option><option>D-Star</option><option>YSF</option><option>P25</option><option>NXDN</option><option>M17</option></select>
         <input name="target" maxlength="40" placeholder="TG / REF">
         <button class="key mini go"><i></i>OK</button>
         <button class="key mini" type="button" id="cp-cancel"><i></i>×</button>
@@ -348,6 +348,14 @@
         <button class="key stop" id="b-off"><i></i>POWER OFF</button>
       </div>
     </div>
+  </div>
+
+  <div class="panel" id="fwpanel">
+    <div class="panel-h"><span class="silk" data-t="modem_fw">Modem firmware</span><span class="flex"></span><button class="key mini" id="b-fwref"><i></i>CHECK</button></div>
+    <dl class="kv" id="fwinfo"></dl>
+    <div class="list" id="fwimgs"></div>
+    <pre id="fwlog" class="logs" hidden></pre>
+    <p class="hint" data-t="fw_hint">Writes the STM32 of a GPIO hat through its ROM bootloader. The current firmware is saved first; a failed write can always be repeated.</p>
   </div>
 
   <div class="panel">

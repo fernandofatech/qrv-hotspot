@@ -16,6 +16,17 @@ type Modes struct {
 	NXDN   NXDN   `json:"nxdn"`
 	POCSAG POCSAG `json:"pocsag"`
 	APRS   APRS   `json:"aprs"`
+	M17    M17    `json:"m17"`
+}
+
+// M17 needs a modem firmware with M17 (MMDVM_HS 1.6 or newer) and the M17 build of the radio core:
+// G4KLX took M17 out of MMDVM-Host in 2025, so QRV ships the last official build that has it
+// (MMDVM-Host-M17) and runs it only while M17 is on.
+type M17 struct {
+	Enabled   bool   `json:"enabled"`
+	CAN       int    `json:"can"`       // Channel Access Number 0..15
+	Reflector string `json:"reflector"` // startup reflector and module, e.g. "M17-M17 C"; empty = none
+	Revert    bool   `json:"revert"`    // go back to the startup reflector after inactivity
 }
 
 type DStar struct {
@@ -103,6 +114,7 @@ func GatewayUnits(s Settings) (on, off []string) {
 	add(s.Modes.NXDN.Enabled, "ce-nxdnparrot")
 	add(s.Modes.POCSAG.Enabled && s.Modes.POCSAG.AuthKey != "", "ce-dapnetgateway")
 	add(s.Modes.APRS.Enabled, "ce-aprsgateway")
+	add(s.Modes.M17.Enabled, "ce-m17gateway")
 	return
 }
 
@@ -451,4 +463,60 @@ func cleanList(v string) string {
 		}
 	}
 	return strings.Join(out, ",")
+}
+
+// M17GatewayINI: M17 reflectors. M17Gateway has no MQTT: it logs to a file that ce-pid follows and
+// takes link commands on UDP 6076.
+func M17GatewayINI(s Settings, dataDir, shareDir, logDir string) string {
+	var w ini
+	w.comment(header)
+	w.sec("General")
+	w.kv("Callsign", s.Callsign)
+	w.kv("Suffix", "H")
+	w.kv("RptAddress", "127.0.0.1")
+	w.kv("RptPort", 17011)
+	w.kv("LocalPort", 17010)
+	w.kv("Debug", 0)
+	w.kv("Daemon", 0)
+	infoSection(&w, s, true)
+	w.sec("Log")
+	w.kv("DisplayLevel", 0)
+	w.kv("FileLevel", 2)
+	w.kv("FilePath", logDir)
+	w.kv("FileRoot", "M17Gateway")
+	w.kv("FileRotate", 1)
+	w.sec("Voice")
+	w.kv("Enabled", 1)
+	w.kv("Language", "en_GB")
+	w.kv("Directory", filepath.Join(shareDir, "m17-audio"))
+	w.sec("APRS")
+	w.kv("Enable", 0)
+	w.sec("Network")
+	w.kv("Port", 17000)
+	w.kv("HostsFile1", filepath.Join(dataDir, "M17Hosts.txt"))
+	w.kv("HostsFile2", filepath.Join(dataDir, "M17HostsLocal.txt"))
+	w.kv("ReloadTime", 60)
+	if r := M17Startup(s.Modes.M17.Reflector); r != "" {
+		w.kv("Startup", r)
+	}
+	w.kv("Revert", b01(s.Modes.M17.Revert))
+	w.kv("HangTime", 240)
+	w.kv("Debug", 0)
+	w.sec("Remote Commands")
+	w.kv("Enable", 1)
+	w.kv("Port", 6076)
+	return w.String()
+}
+
+// M17Startup turns "M17-M17 C" or "m17-m17c" into the gateway's "M17-M17_C" form ("" if invalid).
+func M17Startup(v string) string {
+	v = strings.ToUpper(strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(v), " ", ""), "_", ""))
+	if len(v) < 4 || len(v) > 8 {
+		return ""
+	}
+	mod := v[len(v)-1]
+	if mod < 'A' || mod > 'Z' {
+		return ""
+	}
+	return v[:len(v)-1] + "_" + string(mod)
 }

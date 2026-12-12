@@ -3,6 +3,8 @@
 #   qrv on      stop the old image's radio services and start QRV (state saved for "off")
 #   qrv off     stop QRV and put the old image back exactly as it was
 #   qrv status  which side is running
+#   qrv update  install the latest release (or: qrv update v1.2.0) and restart QRV if it is on
+#   qrv version installed version
 set -euo pipefail
 STATE=/etc/ce-pi/previous-units.txt
 QRV_UNITS="mosquitto ce-mmdvmhost ce-dmrgateway ce-pid"
@@ -25,7 +27,7 @@ on)
   units=$(awk '{print $1}' "$STATE")
   systemctl disable $units >/dev/null 2>&1 || true   # one daemon-reload for all
   systemctl stop $units >/dev/null 2>&1 || true
-  pkill -x MMDVMHost 2>/dev/null || true; pkill -x MMDVM-Host 2>/dev/null || true; pkill -x DMRGateway 2>/dev/null || true; sleep 1
+  pkill -x MMDVMHost 2>/dev/null || true; pkill -x MMDVM-Host 2>/dev/null || true; pkill -x MMDVM-Host-M17 2>/dev/null || true; pkill -x DMRGateway 2>/dev/null || true; sleep 1
   systemctl enable --now $QRV_UNITS
   # ce-pid starts the gateways of the enabled modes by itself.
   echo "QRV is on. Old image saved in $STATE (qrv off restores it)."
@@ -34,7 +36,7 @@ off)
   need_root
   [ -f "$STATE" ] || { echo "nothing saved, the old image was never switched off by qrv"; exit 1; }
   systemctl disable --now ce-pid ce-mmdvmhost ce-dmrgateway ce-dstargateway ce-ysfgateway ce-p25gateway \
-    ce-nxdngateway ce-dapnetgateway ce-aprsgateway ce-ysfparrot ce-p25parrot ce-nxdnparrot >/dev/null 2>&1 || true
+    ce-nxdngateway ce-m17gateway ce-dapnetgateway ce-aprsgateway ce-ysfparrot ce-p25parrot ce-nxdnparrot >/dev/null 2>&1 || true
   systemctl enable $(awk '$2=="enabled"{print $1}' "$STATE") >/dev/null 2>&1 || true
   systemctl start $(awk '$3=="active"{print $1}' "$STATE") >/dev/null 2>&1 || true
   rm -f "$STATE"
@@ -44,5 +46,14 @@ status)
   if systemctl is-active -q ce-pid; then echo "QRV running"; else echo "QRV stopped"; fi
   for u in $QRV_UNITS mmdvmhost dmrgateway nginx; do printf '  %-16s %s\n' "$u" "$(systemctl is-active $u 2>/dev/null)"; done
   ;;
-*) echo "usage: qrv on|off|status"; exit 2 ;;
+update)
+  need_root
+  ver=${2:-latest}
+  curl -fsSL https://github.com/fernandofatech/qrv-hotspot/releases/latest/download/install-qrv.sh | bash -s -- --version "$ver"
+  if systemctl is-enabled -q ce-pid 2>/dev/null; then systemctl restart ce-mmdvmhost ce-pid; echo "QRV restarted"; fi
+  ;;
+version)
+  cat /etc/ce-pi/VERSION 2>/dev/null || echo unknown
+  ;;
+*) echo "usage: qrv on|off|status|update [version]|version"; exit 2 ;;
 esac

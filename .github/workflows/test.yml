@@ -1,0 +1,15 @@
+name: test
+on:
+  push: {paths: ["daemon/**"]}
+  pull_request: {paths: ["daemon/**"]}
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: daemon}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: daemon/go.mod}
+      - run: go vet ./...
+      - run: go test ./...
+      - run: GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -o /tmp/ce-pid ./cmd/ce-pid

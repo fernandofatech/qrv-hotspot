@@ -281,3 +281,21 @@ Object.assign(I18N.es, {cmd_ph:"91 · ysf brazil · dcs001 c · ch 3 · help", c
   cmd_p25:"TG de P25", cmd_nxdn:"TG de NXDN", cmd_static:"Añade TG estático en BrandMeister", cmd_rm:"Quita TG estático", cmd_drop:"Quita los TG dinámicos",
   cmd_unlink:"Desconecta (o: unlink ysf)", cmd_ch:"Llama canal del codeplug", cmd_mem:"Llama memoria (perfil)", cmd_save:"Guarda memoria", cmd_vfo:"Modo VFO",
   cmd_memmode:"Modo MEM", cmd_mode:"Elige el modo", cmd_mod:"Letra del módulo", cmd_cw:"Envía el ID en CW", cmd_reset:"Reinicia el módem", cmd_map:"Mapa a pantalla completa", cmd_help:"Esta ayuda"});
+Object.assign(I18N.en, {desc_M17:"M17 open digital voice (Codec 2) reflectors", modem:"Modem", modem_fw:"Modem firmware", cmd_m17:"M17 reflector + module",
+  m17_hint:"Needs the M17 modem firmware (MMDVM_HS 1.6 or newer: update it under System). Program your callsign in the M17 radio; the module letter picks the room.",
+  fw_hint:"Writes the STM32 of a GPIO hat through its ROM bootloader. The current firmware is saved first; a failed write can always be repeated.",
+  fw_no_m17:"no M17 in this firmware", fw_none:"No firmware images installed.", fw_done:"Modem firmware written: the radio is coming back",
+  fw_confirm:"Write %s to the modem? The radio stops for about a minute. Type FLASH to continue.",
+  fw_confirm_other:"%s was built for ANOTHER board or crystal. It can leave the modem off frequency. Type FLASH only if you are sure."});
+Object.assign(I18N.pt, {desc_M17:"Refletores M17, voz digital aberta (Codec 2)", modem:"Modem", modem_fw:"Firmware do modem", cmd_m17:"Refletor M17 + módulo",
+  m17_hint:"Precisa do firmware M17 no modem (MMDVM_HS 1.6 ou mais novo: atualize em Sistema). Grave o indicativo no rádio M17; a letra do módulo escolhe a sala.",
+  fw_hint:"Grava o STM32 do hat GPIO pelo bootloader da ROM. O firmware atual é salvo antes; uma gravação que falhe sempre pode ser repetida.",
+  fw_no_m17:"este firmware não tem M17", fw_none:"Nenhuma imagem de firmware instalada.", fw_done:"Firmware gravado: o rádio está voltando",
+  fw_confirm:"Gravar %s no modem? O rádio para por cerca de um minuto. Digite FLASH para continuar.",
+  fw_confirm_other:"%s foi feito para OUTRA placa ou cristal. Pode deixar o modem fora de frequência. Digite FLASH só se tiver certeza."});
+Object.assign(I18N.es, {desc_M17:"Reflectores M17, voz digital abierta (Codec 2)", modem:"Módem", modem_fw:"Firmware del módem", cmd_m17:"Reflector M17 + módulo",
+  m17_hint:"Necesita el firmware M17 en el módem (MMDVM_HS 1.6 o más nuevo: actualízalo en Sistema). Graba tu indicativo en la radio M17; la letra del módulo elige la sala.",
+  fw_hint:"Graba el STM32 del hat GPIO por el bootloader de la ROM. Antes se guarda el firmware actual; una grabación fallida siempre puede repetirse.",
+  fw_no_m17:"este firmware no tiene M17", fw_none:"No hay imágenes de firmware instaladas.", fw_done:"Firmware grabado: la radio está volviendo",
+  fw_confirm:"¿Grabar %s en el módem? La radio se detiene cerca de un minuto. Escribe FLASH para seguir.",
+  fw_confirm_other:"%s se hizo para OTRA placa o cristal. Puede dejar el módem fuera de frecuencia. Escribe FLASH solo si estás seguro."});

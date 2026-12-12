@@ -21,7 +21,7 @@ type channel struct {
 	Target string `json:"target"` // TG number, "DCS001 C", "Brazil", "00002", "493 E"
 }
 
-var cpModes = map[string]bool{"DMR": true, "XLX": true, "D-Star": true, "YSF": true, "P25": true, "NXDN": true}
+var cpModes = map[string]bool{"DMR": true, "XLX": true, "D-Star": true, "YSF": true, "P25": true, "NXDN": true, "M17": true}
 
 func (a *app) codeplugPath() string { return filepath.Join(a.dataDir, "codeplug.json") }
 
@@ -70,6 +70,9 @@ func (a *app) defaultCodeplug() []channel {
 		for _, tg := range strings.FieldsFunc(m.Static, func(r rune) bool { return r == ',' || r == ' ' || r == ';' }) {
 			add("P25 "+tg, "P25", tg)
 		}
+	}
+	if m := s.Modes.M17; m.Enabled && m.Reflector != "" {
+		add(strings.ToUpper(m.Reflector), "M17", strings.ToUpper(m.Reflector))
 	}
 	if m := s.Modes.NXDN; m.Enabled {
 		for _, tg := range strings.FieldsFunc(m.Static, func(r rune) bool { return r == ',' || r == ' ' || r == ';' }) {

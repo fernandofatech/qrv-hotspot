@@ -32,7 +32,7 @@ function route() {
   document.body.classList.toggle("r-on", id === "radio"); measure();
   $$(".tabs a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + id));
   if (id === "settings") loadSettings().catch(e => toast(e.message, true));
-  if (id === "system") loadSystem().catch(e => toast(e.message, true));
+  if (id === "system") { loadSystem().catch(e => toast(e.message, true)); loadFW(); }
   if (id === "history") loadHistory().catch(() => {});
   if (id === "radio") QRVMap.refit();
   logStream(id === "system");
@@ -212,7 +212,7 @@ function ctlModes() {
   return ms.length ? ms : ["DMR"];
 }
 const chMode = () => ctlModes()[Math.min(modeIdx, ctlModes().length - 1)];
-const CH_SRC = {DMR: "dmr", XLX: "xlx", "D-Star": "dstar", YSF: "ysf", P25: "p25", NXDN: "nxdn"};
+const CH_SRC = {DMR: "dmr", XLX: "xlx", "D-Star": "dstar", YSF: "ysf", P25: "p25", NXDN: "nxdn", M17: "m17"};
 async function modeChanged() {
   const m = chMode();
   localStorage.qrvMode = m;
@@ -234,6 +234,7 @@ async function modeChanged() {
 function chLabel(r) {
   const m = chMode(), id = String(r.id).trim();
   if (m === "DMR") return "TG " + id + (r.name && r.name !== id ? " " + r.name : "");
+  if (m === "M17") return id + " " + module;
   if (m === "XLX" || m === "D-Star") return id + " " + module + (r.name && r.name !== id && !r.name.startsWith("XLX") ? " " + r.name : "");
   if (m === "YSF") return (r.name || id).trim();
   return "TG " + id + (r.name && r.name !== id ? " " + r.name : "");
@@ -254,7 +255,7 @@ function chStep(s) {
 function target() {
   const m = chMode(), r = chList[chIdx]; if (!r) return "";
   const id = String(r.id).trim();
-  if (m === "XLX" || m === "D-Star") return id + " " + module;
+  if (m === "XLX" || m === "D-Star" || m === "M17") return id + " " + module;
   return id;
 }
 async function doLink(tgt, mode) {
@@ -495,6 +496,12 @@ const MODE_CARDS = [
       <label><span>RAN</span><input name="nxdn_ran" inputmode="numeric"></label>
       <label class="wide"><span>${t("static_tgs")}</span><div class="tg" id="nxdn-tgs"></div></label>
     </div><p class="hint">${t("nxdn_hint")}</p>`},
+  {m: "M17", body: () => `
+    <div class="grid">
+      <label><span>CAN</span><input name="m17_can" inputmode="numeric" placeholder="0"></label>
+      <label class="wide"><span>${t("reflector_start")}</span><input name="m17_reflector" class="upper" placeholder="M17-M17 C"></label>
+      <label><span>${t("revert")}</span><select name="m17_revert"><option value="false">${t("off")}</option><option value="true">${t("on")}</option></select></label>
+    </div><p class="hint">${t("m17_hint")}</p>`},
   {m: "POCSAG", body: () => `
     <div class="grid">
       <label><span>${t("pocsag_freq")}</span><input name="pg_freq" inputmode="decimal"></label>
@@ -509,7 +516,7 @@ const MODE_CARDS = [
 ];
 
 function modeEnabled(s, m) {
-  return m === "DMR" ? s.dmr : ({"D-Star": s.modes.dstar, YSF: s.modes.ysf, P25: s.modes.p25, NXDN: s.modes.nxdn, POCSAG: s.modes.pocsag, APRS: s.modes.aprs})[m].enabled;
+  return m === "DMR" ? s.dmr : ({"D-Star": s.modes.dstar, YSF: s.modes.ysf, P25: s.modes.p25, NXDN: s.modes.nxdn, M17: s.modes.m17 || {}, POCSAG: s.modes.pocsag, APRS: s.modes.aprs})[m].enabled;
 }
 
 function buildModeCards() {
@@ -534,6 +541,7 @@ function buildModeCards() {
   f.ysf_startup.value = m.ysf.startup || ""; f.ysf_revert.value = String(m.ysf.revert); f.ysf_inactive.value = m.ysf.inactivity_min || 10;
   f.ysf_wiresx.value = String(m.ysf.wiresx_passthrough);
   f.p25_nac.value = m.p25.nac; f.nxdn_ran.value = m.nxdn.ran;
+  const m17 = m.m17 || {}; f.m17_can.value = m17.can || 0; f.m17_reflector.value = m17.reflector || ""; f.m17_revert.value = String(!!m17.revert);
   f.pg_freq.value = (m.pocsag.frequency / 1e6).toFixed(4); f.pg_server.value = m.pocsag.server || ""; f.pg_key.value = "";
   f.pg_key.placeholder = m.pocsag.auth_key ? t("unchanged") : "hampager.de";
   f.aprs_server.value = m.aprs.server || ""; f.aprs_suffix.value = m.aprs.suffix || "";
@@ -622,6 +630,7 @@ $("#f-set").onsubmit = async e => {
     inactivity_min: +f.ysf_inactive.value || 10, wiresx_passthrough: f.ysf_wiresx.value === "true"};
   m.p25 = {enabled: f.en_P25.checked, nac: +f.p25_nac.value || 293, static: $("#p25-tgs").dataset.v || ""};
   m.nxdn = {enabled: f.en_NXDN.checked, ran: +f.nxdn_ran.value || 1, static: $("#nxdn-tgs").dataset.v || ""};
+  m.m17 = {enabled: f.en_M17.checked, can: +f.m17_can.value || 0, reflector: f.m17_reflector.value.trim().toUpperCase(), revert: f.m17_revert.value === "true"};
   m.pocsag = {enabled: f.en_POCSAG.checked, frequency: Math.round(+f.pg_freq.value * 1e6), server: f.pg_server.value.trim(),
     auth_key: f.pg_key.value || (settings.modes.pocsag.auth_key ? "********" : "")};
   m.aprs = {...m.aprs, enabled: f.en_APRS.checked, server: f.aprs_server.value.trim(), suffix: f.aprs_suffix.value.trim()};
@@ -992,7 +1001,7 @@ $("#cp-file").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   const rows = (await f.text()).split(/\r?\n/).map(l => (l.match(/("([^"]|"")*"|[^,]*)(,|$)/g) || []).map(x => x.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"').trim()))
     .filter(r => r.length >= 3 && r[2] && !/^target$/i.test(r[2]));
-  const modes = {dmr: "DMR", xlx: "XLX", "d-star": "D-Star", dstar: "D-Star", ysf: "YSF", p25: "P25", nxdn: "NXDN"};
+  const modes = {dmr: "DMR", xlx: "XLX", "d-star": "D-Star", dstar: "D-Star", ysf: "YSF", p25: "P25", nxdn: "NXDN", m17: "M17"};
   const add = rows.map(r => ({name: r[0].toUpperCase().slice(0, 24), mode: modes[r[1].toLowerCase()] || r[1], target: r[2]}));
   if (!add.length) return toast(t("cp_bad_csv"), true);
   cp = add; await saveCP(); toast(add.length + " CH"); e.target.value = "";
@@ -1010,9 +1019,9 @@ $("#b-rst").onclick = () => modemReset();
 
 // ---------- command line ----------
 const MODE_WORDS = {dmr: "DMR", bm: "DMR", tg: "DMR", xlx: "XLX", dstar: "D-Star", "d-star": "D-Star", ds: "D-Star", ref: "D-Star", dcs: "D-Star",
-  ysf: "YSF", c4fm: "YSF", fusion: "YSF", fcs: "YSF", p25: "P25", nxdn: "NXDN"};
+  ysf: "YSF", c4fm: "YSF", fusion: "YSF", fcs: "YSF", p25: "P25", nxdn: "NXDN", m17: "M17"};
 const CMDS = [
-  ["91", "cmd_tg"], ["ysf brazil", "cmd_ysf"], ["dcs001 c", "cmd_dstar"], ["xlx 493 e", "cmd_xlx"], ["p25 724", "cmd_p25"], ["nxdn 7245", "cmd_nxdn"],
+  ["91", "cmd_tg"], ["ysf brazil", "cmd_ysf"], ["dcs001 c", "cmd_dstar"], ["xlx 493 e", "cmd_xlx"], ["p25 724", "cmd_p25"], ["nxdn 7245", "cmd_nxdn"], ["m17 m17-m17 c", "cmd_m17"],
   ["+724", "cmd_static"], ["-724", "cmd_rm"], ["drop", "cmd_drop"], ["unlink", "cmd_unlink"], ["ch 3", "cmd_ch"], ["mem 1", "cmd_mem"],
   ["save NAME", "cmd_save"], ["vfo", "cmd_vfo"], ["mem", "cmd_memmode"], ["mode ysf", "cmd_mode"], ["mod b", "cmd_mod"], ["cw", "cmd_cw"],
   ["reset", "cmd_reset"], ["map", "cmd_map"], ["help", "cmd_help"]];
@@ -1075,6 +1084,7 @@ async function linkIn(mode, arg) {
   arg = String(arg || "").trim();
   if (!arg) { selectMode(mode); return mode === "DMR" || mode === "XLX" || vm === "mem" ? null : modeChanged(); }
   if (mode === "D-Star") arg = normDStar(arg);
+  if (mode === "M17") { const m = arg.toUpperCase().replace(/[\s_]+/g, "").match(/^(M17-[A-Z0-9]{3})([A-Z])?$/); if (!m) return toast("M17-M17 C", true); arg = m[1] + " " + (m[2] || module); }
   if (mode === "XLX") { const m = arg.toUpperCase().replace(/^XLX/, "").match(/^(\d{3})\s*([A-Z])?$/); if (!m) return toast("XLX 493 E", true); arg = m[1] + " " + (m[2] || module); }
   if (["DMR", "P25", "NXDN"].includes(mode) && !/^\d+$/.test(arg)) return toast(t("talkgroup_num"), true);
   if (!selectMode(mode)) return;
@@ -1110,6 +1120,7 @@ async function runCmd(raw) {
   if (/^\+\d+$/.test(s)) return bmCmd("add", s.slice(1));
   if (/^-\d+$/.test(s)) return bmCmd("remove", s.slice(1));
   if (/^(REF|XRF|DCS)\s*\d{3}\s*[A-Z]?$/i.test(s)) return linkIn("D-Star", s);
+  if (/^M17-[A-Z0-9]{3}\s*[A-Z]?$/i.test(s)) return linkIn("M17", s);
   if (/^XLX\s*\d{3}\s*[A-Z]?$/i.test(s)) return linkIn(ctlModes().includes("XLX") ? "XLX" : "D-Star", s);
   if (/^FCS\s*\d{3}/i.test(s)) return linkIn("YSF", s.replace(/\s+/g, "").toUpperCase());
   if (/^\d+$/.test(s)) {
@@ -1215,3 +1226,35 @@ $("#f-view").addEventListener("submit", () => {
 $("#b-view").onclick = openView;
 applyView(); measure(); loadCP(); QRVMap.watch?.();
 setInterval(renderCP, 15000);
+
+// ---------- modem firmware ----------
+async function loadFW() {
+  let d; try { d = await api("/api/modem/firmware"); } catch (e) { return; }
+  $("#fwinfo").innerHTML = [[t("modem"), d.modem || "?"], ["Port", d.port], ["M17", d.m17 ? "✓" : t("fw_no_m17")],
+    ["stm32flash", d.tool ? "✓" : "✗"]].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  const imgs = d.images || [];
+  $("#fwimgs").innerHTML = imgs.length ? imgs.map(i => `<div class="item"><b>${esc(i.version)}</b> ${esc(i.board)} ${esc(i.tcxo)} MHz${i.m17 ? " · M17" : ""}
+      <small>${esc(i.source || "")}</small><span class="flex"></span>
+      <button class="key mini ${i.match ? "go" : ""}" data-fw="${esc(i.file)}" data-match="${i.match ? 1 : 0}" ${d.job.running || !d.tool ? "disabled" : ""}><i></i>FLASH</button></div>`).join("")
+    : `<p class="hint">${t("fw_none")}</p>`;
+  $$("#fwimgs [data-fw]").forEach(b => b.onclick = async () => {
+    const match = b.dataset.match === "1";
+    const word = prompt(t(match ? "fw_confirm" : "fw_confirm_other").replace("%s", b.dataset.fw));
+    if (word !== "FLASH") return;
+    try { await post("/api/modem/firmware", {file: b.dataset.fw, confirm: "FLASH", force: !match}); fwWatch(); } catch (e) { toast(e.message, true); }
+  });
+  const j = d.job, pre = $("#fwlog");
+  if (j.running || (j.log && j.log.length)) {
+    pre.hidden = false; pre.textContent = (j.log || []).join("\n") + (j.running ? "\n…" : j.ok ? "\n✓ OK" : j.error ? "\n✗ " + j.error : "");
+    pre.scrollTop = pre.scrollHeight;
+  }
+  return j;
+}
+let fwTimer = 0;
+async function fwWatch() {
+  clearTimeout(fwTimer);
+  const j = await loadFW();
+  if (j && j.running) fwTimer = setTimeout(fwWatch, 1500);
+  else if (j && j.ok) { toast(t("fw_done")); setTimeout(pollStatus, 6000); }
+}
+$("#b-fwref").onclick = loadFW;

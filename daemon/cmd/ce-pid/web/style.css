@@ -6,7 +6,7 @@
   --text: #d9dee8; --muted: #7a8394; --silk: #9aa4b5;
   --neon: #19f0ff; --mag: #ff2fd6; --amb: #ffb020; --ok: #39ff88; --warn: #ffb020; --bad: #ff3b5c;
   --lcd-bg: #02100f; --lcd: #4dfff0; --lcd-dim: rgba(77, 255, 240, .28); --lcd-glow: rgba(25, 240, 255, .55);
-  --DMR: #b18cff; --D-Star: #4da3ff; --YSF: #ffd23d; --P25: #22e6c8; --NXDN: #ff5cc6; --POCSAG: #ff8a3d; --APRS: #5dff7a; --XLX: #b18cff;
+  --DMR: #b18cff; --D-Star: #4da3ff; --YSF: #ffd23d; --P25: #22e6c8; --NXDN: #ff5cc6; --POCSAG: #ff8a3d; --APRS: #5dff7a; --XLX: #b18cff; --M17: #ff4d4d;
   --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --lcdf: "QRV LCD", ui-monospace, Menlo, monospace;
   --r: 14px;

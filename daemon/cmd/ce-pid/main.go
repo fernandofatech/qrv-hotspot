@@ -90,7 +90,7 @@ var gwNames = map[string]string{"dmr-gateway": "DMR", "dstar-gateway": "D-Star",
 	"p25-gateway": "P25", "nxdn-gateway": "NXDN", "dapnet-gateway": "POCSAG", "aprs-gateway": "APRS"}
 
 var gwUnits = map[string]string{"DMR": "ce-dmrgateway", "D-Star": "ce-dstargateway", "YSF": "ce-ysfgateway",
-	"P25": "ce-p25gateway", "NXDN": "ce-nxdngateway", "POCSAG": "ce-dapnetgateway", "APRS": "ce-aprsgateway"}
+	"P25": "ce-p25gateway", "NXDN": "ce-nxdngateway", "POCSAG": "ce-dapnetgateway", "APRS": "ce-aprsgateway", "M17": "ce-m17gateway"}
 
 type gwStatus struct {
 	State  string    `json:"state"` // ok | connecting | failed | idle | ""
@@ -186,6 +186,16 @@ func (g *gwTable) link(mode string, payload []byte) {
 	g.mu.Unlock()
 }
 
+// setLink sets a mode's state from a gateway that has no JSON (M17Gateway).
+func (g *gwTable) setLink(mode, st, line, target string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.m == nil {
+		g.m = map[string]gwStatus{}
+	}
+	g.m[mode] = gwStatus{State: st, Line: line, Target: target, At: time.Now(), JSON: true}
+}
+
 func (g *gwTable) get(mode string) gwStatus {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -260,6 +270,9 @@ func main() {
 
 	a := &app{cfg: cfg, etcDir: *etc, dataDir: *data, authF: filepath.Join(*etc, "admin.pass")}
 	a.files = &logfile.Writer{Dir: *logDir}
+	if *logDir != "" {
+		config.LogDir = *logDir
+	}
 	a.ids = &system.IDs{Path: filepath.Join(*data, "DMRIds.dat"), CSV: filepath.Join(*data, "radioid-users.csv")}
 	a.cat = &catalog.Catalog{Path: filepath.Join(*data, "DMR_Hosts.txt")}
 	a.refl = &catalog.Reflectors{DataDir: *data}
@@ -309,6 +322,9 @@ func main() {
 	stop := make(chan struct{})
 	go a.mq.Run(stop)
 	a.startExtras(stop)
+	if *logDir != "" {
+		go a.followM17(*logDir, stop)
+	}
 	sc := &screen.Screen{Store: a.store, Config: cfg, Status: a.shortStatus, TGName: a.refl.TGName}
 	go sc.Run(stop)
 
@@ -349,9 +365,9 @@ func (a *app) onMQTT(topic string, payload []byte) {
 func (a *app) modeStatus(cfg config.Settings) []map[string]any {
 	m := cfg.Modes
 	en := map[string]bool{"DMR": cfg.DMR, "D-Star": m.DStar.Enabled, "YSF": m.YSF.Enabled, "P25": m.P25.Enabled,
-		"NXDN": m.NXDN.Enabled, "POCSAG": m.POCSAG.Enabled, "APRS": m.APRS.Enabled}
+		"NXDN": m.NXDN.Enabled, "POCSAG": m.POCSAG.Enabled, "APRS": m.APRS.Enabled, "M17": m.M17.Enabled}
 	target := map[string]string{"D-Star": m.DStar.Reflector, "YSF": m.YSF.Startup, "P25": m.P25.Static,
-		"NXDN": m.NXDN.Static, "POCSAG": "DAPNET", "APRS": m.APRS.Server}
+		"NXDN": m.NXDN.Static, "POCSAG": "DAPNET", "APRS": m.APRS.Server, "M17": m.M17.Reflector}
 	for _, n := range cfg.Networks {
 		if n.Enabled {
 			target["DMR"] = n.Name
@@ -360,7 +376,7 @@ func (a *app) modeStatus(cfg config.Settings) []map[string]any {
 	}
 	snap := a.store.Snapshot(0)
 	var out []map[string]any
-	for _, mode := range []string{"DMR", "D-Star", "YSF", "P25", "NXDN", "POCSAG", "APRS"} {
+	for _, mode := range []string{"DMR", "D-Star", "YSF", "P25", "NXDN", "M17", "POCSAG", "APRS"} {
 		g := a.gws.get(mode)
 		state := g.State
 		if mode == "DMR" {
@@ -583,6 +599,12 @@ func (a *app) routes() http.Handler {
 			return
 		}
 		s = config.MergeSecrets(s, a.cfg.Get())
+		if s.Modes.M17.Enabled && !a.cfg.Get().Modes.M17.Enabled {
+			if ok, v := m17Firmware(a.modemDesc()); !ok {
+				http.Error(w, "M17: the modem firmware "+v+" has no M17. Update the modem firmware first (System > Modem firmware).", 400)
+				return
+			}
+		}
 		changed, restartErr, err := a.applySettings(s)
 		if err != nil {
 			http.Error(w, err.Error(), 400)

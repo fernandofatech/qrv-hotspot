@@ -48,6 +48,7 @@ func (r *Reflectors) sources() []source {
 		{"dstar", pistarUK + "DStar_Hosts.json", filepath.Join(r.DataDir, "dstar", "DStar_Hosts.json")},
 		{"", "https://radioid.net/static/nxdn.csv", filepath.Join(r.DataDir, "NXDN.csv")},
 		{"xlx", pistarUK + "XLXHosts.txt", filepath.Join(r.DataDir, "XLXHosts.txt")},
+		{"m17", pistarUK + "M17_Hosts.txt", filepath.Join(r.DataDir, "M17Hosts.txt")},
 		{"bmtg", "https://api.brandmeister.network/v2/talkgroup", filepath.Join(r.DataDir, "bm_talkgroups.json")},
 	}
 }
@@ -90,7 +91,7 @@ func (r *Reflectors) Refresh(maxAge time.Duration) error {
 			errs = append(errs, err.Error())
 		}
 	}
-	for _, f := range []string{"P25HostsLocal.txt", "NXDNHostsLocal.txt"} {
+	for _, f := range []string{"P25HostsLocal.txt", "NXDNHostsLocal.txt", "M17HostsLocal.txt"} {
 		p := filepath.Join(r.DataDir, f)
 		if _, err := os.Stat(p); err != nil {
 			os.WriteFile(p, []byte("# local hosts: name address port\n"), 0o644)
@@ -137,6 +138,18 @@ func (r *Reflectors) Load() {
 				out = append(out, Ref{ID: f[0], Name: "XLX" + f[0]})
 			}
 			lists["xlx"] = out
+			continue
+		case "m17": // "M17-BRA<TAB>host<TAB>port" lines, the format M17Gateway reads
+			var out []Ref
+			for _, line := range strings.Split(string(b), "\n") {
+				f := strings.Fields(line)
+				if len(f) < 3 || strings.HasPrefix(f[0], "#") {
+					continue
+				}
+				out = append(out, Ref{ID: f[0], Name: f[0]})
+			}
+			sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+			lists["m17"] = out
 			continue
 		}
 		var doc struct {

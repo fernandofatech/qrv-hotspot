@@ -14,7 +14,7 @@ import (
 
 // Units are shown on the System page; gateways of disabled modes stay stopped.
 var Units = []string{"ce-mmdvmhost", "ce-dmrgateway", "ce-dstargateway", "ce-ysfgateway", "ce-p25gateway",
-	"ce-nxdngateway", "ce-dapnetgateway", "ce-aprsgateway", "mosquitto"}
+	"ce-nxdngateway", "ce-m17gateway", "ce-dapnetgateway", "ce-aprsgateway", "mosquitto"}
 
 func Systemctl(args ...string) (string, error) {
 	out, err := exec.Command("systemctl", args...).CombinedOutput()
@@ -134,4 +134,12 @@ func LocalIPs() []string {
 		}
 	}
 	return ips
+}
+
+// Restarts is how many times systemd restarted a unit since it was started by hand.
+func Restarts(u string) int {
+	s, _ := Systemctl("show", u, "-p", "NRestarts", "--value")
+	n := 0
+	fmt.Sscan(s, &n)
+	return n
 }
