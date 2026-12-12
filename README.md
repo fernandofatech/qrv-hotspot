@@ -1,4 +1,4 @@
-# Hotspot CE Pi (working name)
+# QRV Hotspot (working name)
 
 An open-source digital voice hotspot stack for the Raspberry Pi with an MMDVM modem, from the
 community behind the [ESP32 MMDVM Hotspot Community Edition](https://github.com/fernandofatech/esp32-mmdvm-hotspot-ce).

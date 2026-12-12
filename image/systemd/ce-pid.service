@@ -1,0 +1,12 @@
+[Unit]
+Description=QRV Hotspot daemon (web app, display, history)
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/ce-pi/bin/ce-pid -listen :80 -etc /etc/ce-pi -data /var/lib/ce-pi
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,43 @@
+:root{--bg:#0d1117;--card:#161b22;--line:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#2f81f7;--ok:#3fb950;--bad:#f85149;--warn:#d29922;--rf:#f0883e}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--acc)}
+.top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.brand{display:flex;gap:10px;align-items:center}.brand img{width:34px;height:34px}.brand b{display:block;font-size:18px;letter-spacing:.5px}.brand small{color:var(--mut)}
+.pills{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pill{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:13px;color:var(--mut)}
+.pill.ok{color:var(--ok);border-color:var(--ok)}.pill.bad{color:var(--bad);border-color:var(--bad)}.pill.warn{color:var(--warn);border-color:var(--warn)}
+.tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line);overflow-x:auto;align-items:center}
+.tabs a{padding:6px 12px;border-radius:8px;color:var(--mut);text-decoration:none;white-space:nowrap}
+.tabs a.on{background:var(--card);color:var(--fg)}
+.tabs select{margin-left:auto}
+main{max-width:980px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:15px;color:var(--mut);font-weight:600}
+.call{min-height:170px;display:flex;flex-direction:column;justify-content:space-between;transition:border-color .3s}
+.call.rf{border-color:var(--rf);box-shadow:0 0 0 1px var(--rf) inset}.call.net{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.call-head,.call-foot{display:flex;justify-content:space-between;color:var(--mut);gap:8px;flex-wrap:wrap}
+.call-cs{font-size:clamp(36px,10vw,64px);font-weight:800;letter-spacing:2px;text-align:center}
+.call.idle .call-cs{font-size:22px;color:var(--mut);font-weight:500}
+.call-name{text-align:center;color:var(--mut);min-height:1.4em}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.stat small{color:var(--mut);display:block}.stat b{font-size:24px}
+table.heard{width:100%;border-collapse:collapse;font-size:14px}
+.heard th{text-align:left;color:var(--mut);font-weight:500;border-bottom:1px solid var(--line);padding:6px 4px}
+.heard td{padding:7px 4px;border-bottom:1px solid #21262d;white-space:nowrap}
+.heard td.cs b{letter-spacing:.5px}.heard td.cs small{color:var(--mut);margin-left:6px}
+.tag{font-size:11px;padding:1px 6px;border-radius:6px;border:1px solid var(--line)}.tag.rf{color:var(--rf);border-color:var(--rf)}.tag.net{color:var(--acc);border-color:var(--acc)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chips span{background:#21262d;border-radius:8px;padding:4px 10px}
+.form label{display:block;margin-bottom:10px}.form label span{display:block;color:var(--mut);font-size:13px;margin-bottom:3px}
+input,select,button{font:inherit;color:var(--fg);background:#0d1117;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+select{width:auto}.form select{width:100%}
+button{background:var(--acc);border-color:var(--acc);width:auto;cursor:pointer;font-weight:600}
+button.ghost{background:transparent;color:var(--fg)}
+.row{display:flex;gap:8px}.row input{flex:1}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.muted{color:var(--mut)}.mono{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}.kv dt{color:var(--mut)}.kv dd{margin:0}
+.logs{max-height:420px;overflow:auto;background:#0d1117;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;white-space:pre-wrap}
+.foot{text-align:center;color:var(--mut);padding:18px;font-size:13px}
+@media (max-width:640px){.heard th:nth-child(4),.heard td:nth-child(4),.heard th:nth-child(6),.heard td:nth-child(6){display:none}.row2{grid-template-columns:1fr}}

@@ -1,0 +1,13 @@
+[Unit]
+Description=QRV Hotspot radio core (MMDVM-Host)
+After=network-online.target mosquitto.service
+Wants=network-online.target mosquitto.service
+
+[Service]
+ExecStartPre=/bin/mkdir -p /var/lib/ce-pi/log
+ExecStart=/opt/ce-pi/bin/MMDVMHost /etc/ce-pi/mmdvmhost.ini
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

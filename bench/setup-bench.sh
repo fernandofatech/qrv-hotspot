@@ -11,7 +11,7 @@ DMRGATEWAY_REF=${DMRGATEWAY_REF:-master}
 
 sudo apt-get update -qq
 sudo apt-get install -y -qq git build-essential libmosquitto-dev mosquitto mosquitto-clients \
-  libsamplerate0-dev i2c-tools >/dev/null
+  libsamplerate0-dev nlohmann-json3-dev i2c-tools >/dev/null
 
 mkdir -p "$SRC"
 build() { # repo ref binary

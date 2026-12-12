@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>QRV Hotspot</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt=""><div><b id="hdr-call">—</b><small id="hdr-sub">QRV Hotspot</small></div></div>
+  <div class="pills"><span id="pill-mode" class="pill">—</span><span id="pill-net" class="pill">—</span></div>
+</header>
+<nav class="tabs">
+  <a href="#live" data-t="tab_live">Live</a>
+  <a href="#history" data-t="tab_history">History</a>
+  <a href="#settings" data-t="tab_settings">Settings</a>
+  <a href="#system" data-t="tab_system">System</a>
+  <select id="lang" aria-label="Language"></select>
+</nav>
+<main>
+  <section id="live" class="page">
+    <div id="oncall" class="card call idle">
+      <div class="call-head"><span id="call-mode">—</span><span id="call-src"></span></div>
+      <div id="call-cs" class="call-cs" data-t="listening">Listening…</div>
+      <div id="call-name" class="call-name"></div>
+      <div class="call-foot"><span id="call-dst"></span><span id="call-dur"></span><span id="call-ber"></span></div>
+    </div>
+    <div class="grid3">
+      <div class="card stat"><small data-t="today_calls">Calls today</small><b id="t-calls">0</b></div>
+      <div class="card stat"><small data-t="today_stations">Stations</small><b id="t-st">0</b></div>
+      <div class="card stat"><small data-t="today_air">Airtime</small><b id="t-air">0</b></div>
+    </div>
+    <div class="card">
+      <h3 data-t="last_heard">Last heard</h3>
+      <table class="heard"><thead><tr><th data-t="time">Time</th><th data-t="station">Station</th><th data-t="target">Target</th><th data-t="src">Src</th><th data-t="dur">Dur</th><th>BER</th></tr></thead>
+      <tbody id="heard"></tbody></table>
+    </div>
+    <div class="card"><h3 data-t="top_targets">Busiest targets today</h3><div id="top" class="chips"></div></div>
+  </section>
+
+  <section id="history" class="page" hidden>
+    <div class="card">
+      <div class="row"><input id="h-q" placeholder="Callsign, ID or TG" data-tp="search_ph"><select id="h-days"><option value="1">1</option><option value="7" selected>7</option><option value="30">30</option><option value="90">90</option></select><button id="h-go" data-t="search">Search</button></div>
+      <p class="muted" id="h-count"></p>
+      <table class="heard"><thead><tr><th data-t="time">Time</th><th data-t="station">Station</th><th data-t="target">Target</th><th data-t="src">Src</th><th data-t="dur">Dur</th><th>BER</th></tr></thead><tbody id="h-rows"></tbody></table>
+    </div>
+  </section>
+
+  <section id="settings" class="page" hidden>
+    <form id="f-set" class="card form" autocomplete="off">
+      <h3 data-t="station">Station</h3>
+      <label><span data-t="callsign">Callsign</span><input name="callsign" required maxlength="8"></label>
+      <label><span>DMR ID</span><input name="dmr_id" type="number"></label>
+      <label><span data-t="location">Location</span><input name="location"></label>
+      <div class="row2"><label><span>Latitude</span><input name="latitude" type="number" step="any"></label><label><span>Longitude</span><input name="longitude" type="number" step="any"></label></div>
+      <h3 data-t="radio">Radio</h3>
+      <div class="row2"><label><span data-t="rx_freq">RX frequency (MHz)</span><input name="rx" type="number" step="0.0001"></label><label><span data-t="tx_freq">TX frequency (MHz)</span><input name="tx" type="number" step="0.0001"></label></div>
+      <div class="row2"><label><span data-t="cc">Colour code</span><input name="color_code" type="number" min="0" max="15"></label><label><span data-t="duplex">Duplex</span><select name="duplex"><option value="false" data-t="simplex">Simplex</option><option value="true">Duplex</option></select></label></div>
+      <div class="row2"><label><span>RX offset (Hz)</span><input name="rx_offset" type="number"></label><label><span>TX offset (Hz)</span><input name="tx_offset" type="number"></label></div>
+      <label><span data-t="cwid">CW ID</span><select name="cw_id"><option value="false">Off</option><option value="true">On</option></select></label>
+      <h3 data-t="network">DMR network</h3>
+      <label><span data-t="pick_net">Pick from the list</span><input name="netpick" list="netlist" placeholder="BrandMeister 7242 Brazil"></label>
+      <datalist id="netlist"></datalist>
+      <div class="row2"><label><span data-t="address">Address</span><input name="net_address"></label><label><span data-t="port">Port</span><input name="net_port" type="number"></label></div>
+      <label><span data-t="password">Password</span><input name="net_password" type="password" placeholder="(unchanged)" data-tp="unchanged"></label>
+      <label><span data-t="net_id">ID on this network (with hotspot suffix)</span><input name="net_id" type="number"></label>
+      <label><span>Options (RPTO)</span><input name="net_options"></label>
+      <h3 data-t="display">Display</h3>
+      <div class="row2"><label><span data-t="display">Display</span><select name="display_type"><option value="ssd1306">OLED SSD1306 0.96"</option><option value="sh1106">OLED SH1106 1.3"</option><option value="none" data-t="none">None</option></select></label><label><span data-t="rotate">Rotate 180°</span><select name="display_rotate"><option value="true">On</option><option value="false">Off</option></select></label></div>
+      <div class="actions"><button type="submit" data-t="save">Save and apply</button><span id="set-msg" class="muted"></span></div>
+    </form>
+    <form id="f-pass" class="card form">
+      <h3 data-t="admin_pw">Admin password</h3>
+      <label><span data-t="current">Current</span><input name="current" type="password"></label>
+      <label><span data-t="new">New</span><input name="new" type="password" minlength="6"></label>
+      <div class="actions"><button type="submit" data-t="change">Change</button><span id="pass-msg" class="muted"></span></div>
+    </form>
+  </section>
+
+  <section id="system" class="page" hidden>
+    <div class="card"><h3 data-t="host">Host</h3><dl id="hostinfo" class="kv"></dl>
+      <div class="actions"><button id="b-restart" data-t="restart_radio">Restart radio services</button><button id="b-cw" class="ghost" data-t="send_cw">Send CW ID</button></div></div>
+    <div class="card"><h3 data-t="net_state">Network</h3><p id="netdetail" class="mono"></p></div>
+    <div class="card"><h3 data-t="logs">Logs</h3><pre id="logs" class="logs"></pre><button id="b-logs" class="ghost" data-t="refresh">Refresh</button></div>
+  </section>
+</main>
+<footer class="foot"><span id="ver"></span> · <a href="https://hotspot.moretes.com" target="_blank" rel="noopener">hotspot.moretes.com</a></footer>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

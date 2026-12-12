@@ -1,3 +1,3 @@
-module github.com/fernandofatech/hotspot-ce-pi/daemon
+module github.com/fernandofatech/qrv-hotspot/daemon
 
 go 1.24
